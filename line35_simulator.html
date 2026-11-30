@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DMI Line 35 — Digital Twin Simulator</title>
+<title>DMI Line 35 - Weekly Production Schedule Simulator</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#06091a;overflow:hidden;font-family:'Segoe UI',Consolas,monospace;color:#c0d8f0}
@@ -13,8 +13,12 @@ canvas{display:block}
   position:absolute;top:14px;left:50%;transform:translateX(-50%);
   background:rgba(5,12,30,0.88);border:1px solid rgba(40,100,200,0.5);border-radius:5px;
   padding:8px 32px;color:#5ac8f8;font-size:12px;letter-spacing:3px;
-  text-transform:uppercase;backdrop-filter:blur(6px);white-space:nowrap;
+  text-align:center;backdrop-filter:blur(6px);white-space:nowrap;
   text-shadow:0 0 12px rgba(80,180,255,0.4)
+}
+
+#today-date{
+  display:block;margin-top:4px;color:#b4d7eb;font-size:11px;letter-spacing:.5px
 }
 
 .panel{
@@ -32,9 +36,17 @@ canvas{display:block}
 .y{background:#eab308;box-shadow:0 0 8px #eab30888}
 .r{background:#ef4444;box-shadow:0 0 8px #ef444488}
 
-#kpi{top:14px;left:16px;min-width:205px}
+#planner-inputs{top:14px;left:16px;display:grid;gap:5px;z-index:1}
+#planner-inputs button{text-align:left}
+#left-controls{position:absolute;bottom:14px;left:16px;width:min(360px,calc(100% - 32px));z-index:1}
+#office-schedule-trigger{
+  margin-bottom:6px;max-width:100%;padding:9px 12px;white-space:normal;
+  font-size:12px;line-height:1.3;text-align:left;
+  background:#123d59;border-color:#63c5ee;color:#f1fbff
+}
+#office-schedule-trigger:hover{background:#1a5274;color:#fff}
+#log{position:relative;width:100%}
 #eqs{top:14px;right:16px;min-width:185px}
-#log{bottom:14px;left:16px;width:360px}
 .le{font-size:10px;color:#507898;margin:2px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .le.new{color:#6adcff}
 
@@ -54,11 +66,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .office-orders-trigger:focus-visible,.orders-action:focus-visible,.office-monitor-trigger:focus-visible{
   outline:2px solid #75e3ff;outline-offset:2px
 }
-.office-actions,.office-monitor-trigger,.warehouse-trigger{position:absolute;z-index:1;transform:translate(-50%,-50%)}
-.office-actions{display:flex;flex-direction:column;gap:4px}
-.warehouse-trigger{padding:4px 8px}
+.office-monitor-trigger{position:absolute;z-index:1;transform:translate(-50%,-50%)}
 .inventory-total{color:#8ce4ff;font:700 13px Consolas,monospace;margin:12px 0}
-.office-actions .office-orders-trigger{padding:4px 10px}
 .schedule-form{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px}
 .schedule-form label{display:grid;gap:4px}
 .schedule-form select,.schedule-form input{font:inherit;color:#d9ecff;background:#0b2137;
@@ -86,22 +95,42 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .orders-footer{margin-top:14px;flex-wrap:wrap}
 #orders-log-status{font-size:11px;color:#a1bdd7}
 #orders-export{position:absolute;right:16px;bottom:53px;z-index:1}
+@media(max-width:940px){
+  #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
+  #planner-inputs,#eqs{top:84px}
+}
+@media(max-width:560px){
+  #eqs{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
+  #left-controls{bottom:74px}
+  #assigned-orders{top:64px;max-height:calc(100vh - 80px)}
+}
 @media(max-height:520px){#assigned-orders{top:55px;max-height:calc(100vh - 70px)}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="title">DMI LINE 35 — DUCTMATE FLANGE 35 · DIGITAL TWIN SIMULATOR</div>
+<div id="title">
+  DMI Line 35 - Weekly Production Schedule Simulator
+  <time id="today-date"></time>
+</div>
 
-<div class="panel" id="kpi">
+<nav class="panel" id="planner-inputs" aria-label="Production planning information">
+  <button type="button" id="raw-inventory-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Raw Material Inventory</button>
+  <button type="button" id="office-orders-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Assigned Customer Orders</button>
+  <button type="button" id="finished-inventory-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Finished Goods Inventory</button>
+  <button type="button" id="machines-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Machines Availability</button>
+  <button type="button" id="manufacturing-orders-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Manufacturing Orders</button>
+</nav>
+
+<div id="kpi" hidden>
   <div class="ph">Production KPIs</div>
-  <div class="pr"><span>Output Rate</span><span class="pv" id="p-rate">— pcs/hr</span></div>
+  <div class="pr"><span>Output Rate</span><span class="pv" id="p-rate">鈥� pcs/hr</span></div>
   <div class="pr"><span>Pieces Cut</span><span class="pv" id="p-cut">0</span></div>
   <div class="pr"><span>Bundles Packed</span><span class="pv" id="p-bnd">0</span></div>
   <div class="pr"><span>In Warehouse</span><span class="pv" id="p-wh">0</span></div>
   <div class="pr"><span>Bundles Shipped</span><span class="pv" id="p-shipped">0</span></div>
   <div class="pr"><span>Shipping Dock</span><span class="pv" id="p-dock">Awaiting order</span></div>
-  <div class="pr"><span>OEE</span><span class="pv" id="p-oee">—</span></div>
+  <div class="pr"><span>OEE</span><span class="pv" id="p-oee">鈥�</span></div>
   <div class="pr"><span>Sim Time</span><span class="pv" id="p-time">00:00:00</span></div>
 </div>
 
@@ -116,27 +145,24 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <div class="sr"><span class="led g" id="l-wh"></span><span>Warehouse</span></div>
 </div>
 
-<div class="panel" id="log">
-  <div class="ph">Production Event Log</div>
-  <div class="le new" id="le0">System online. Line 35 starting up...</div>
-  <div class="le" id="le1">—</div>
-  <div class="le" id="le2">—</div>
-  <div class="le" id="le3">—</div>
+<div id="left-controls">
+  <button type="button" id="office-schedule-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Make a Decision for Today鈥檚 Production Schedule</button>
+  <div class="panel" id="log">
+    <div class="ph">Production Event Log</div>
+    <div class="le new" id="le0">System online. Line 35 starting up...</div>
+    <div class="le" id="le1">鈥�</div>
+    <div class="le" id="le2">鈥�</div>
+    <div class="le" id="le3">鈥�</div>
+  </div>
 </div>
 
 <div class="panel" id="spd">
   <span class="sl">Speed</span>
   <input type="range" id="speed" min="0.3" max="6" step="0.1" value="1">
-  <span class="sv" id="spv">1.0×</span>
+  <span class="sv" id="spv">1.0脳</span>
 </div>
 
-<div id="office-actions" class="office-actions">
-  <button type="button" id="office-orders-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Assigned Customer Orders</button>
-  <button type="button" id="office-schedule-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Production Schedule</button>
-</div>
 <button type="button" id="office-monitor-trigger" class="office-monitor-trigger" aria-label="Check assigned customer orders on the office computer" title="Check Assigned Customer Orders" aria-controls="assigned-orders" aria-expanded="false" tabindex="-1"></button>
-<button type="button" id="raw-inventory-trigger" class="office-orders-trigger warehouse-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Raw Material Inventory</button>
-<button type="button" id="finished-inventory-trigger" class="office-orders-trigger warehouse-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Finished Goods Inventory</button>
 <section id="assigned-orders" class="panel" role="dialog" aria-labelledby="assigned-orders-title" hidden>
   <header class="orders-header">
     <h2 id="assigned-orders-title">ASSIGNED CUSTOMER ORDERS</h2>
@@ -158,7 +184,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
   <div id="schedule-view" hidden>
     <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-      MON Plant · Line 35 · <time id="schedule-date"></time><br>
+      MON Plant 路 Line 35 路 <time id="schedule-date"></time><br>
       Build today's draft from assigned customer orders. The first row runs first in the plan.</p>
     <form id="schedule-form" class="schedule-form">
       <label>Customer Order<select id="schedule-order" required></select></label>
@@ -177,7 +203,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
   <div id="raw-inventory-view" hidden>
     <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-      Example stock for MON Plant · Line 35, grouped by the Steel Req code.</p>
+      Example stock for MON Plant 路 Line 35, grouped by the Steel Req code.</p>
     <div class="orders-table-scroll" role="region" aria-label="Raw material inventory table" tabindex="0">
       <table class="orders-table" aria-labelledby="assigned-orders-title">
         <thead><tr><th scope="col">Steel Req</th><th scope="col" class="orders-quantity">Remaining Coils</th></tr></thead>
@@ -205,6 +231,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
       </table>
     </div>
   </div>
+  <div id="machines-view" hidden>
+    <p class="orders-description">Equipment indicators in the current simulation.</p>
+    <dl id="machine-availability"></dl>
+  </div>
+  <div id="manufacturing-orders-view" hidden>
+    <p class="orders-description">No manufacturing orders are configured for this scenario.</p>
+  </div>
   <footer class="orders-footer">
     <p id="orders-log-status" role="status"></p>
   </footer>
@@ -214,8 +247,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 <script>
 'use strict';
 // ============================================================
-//  DMI LINE 35 · DIGITAL TWIN SIMULATOR
-//  Isometric Canvas 2D · Pure JS / No dependencies
+//  DMI LINE 35 路 DIGITAL TWIN SIMULATOR
+//  Isometric Canvas 2D 路 Pure JS / No dependencies
 // ============================================================
 
 const CV = document.getElementById('c');
@@ -226,7 +259,7 @@ resize(); addEventListener('resize', resize);
 let SPD = 1.0;
 document.getElementById('speed').addEventListener('input', e => {
   SPD = +e.target.value;
-  document.getElementById('spv').textContent = SPD.toFixed(1) + '×';
+  document.getElementById('spv').textContent = SPD.toFixed(1) + '脳';
 });
 
 // ============================================================
@@ -237,11 +270,13 @@ document.getElementById('speed').addEventListener('input', e => {
 const TW = 60, TH = 30;        // tile width / height
 const CX = 9,  CY = 10;        // world center shown at screen center
 const SYF = 0.42;              // vertical fraction for center
+const SCENE_OFFSET_X = -18;
+const SCENE_OFFSET_Y = 24;
 
 function iso(wx, wy, wz = 0) {
   return {
-    x: (wx - wy) * TW / 2 - (CX - CY) * TW / 2 + CV.width  / 2,
-    y: (wx + wy) * TH / 2 - wz * TH - (CX + CY) * TH / 2 + CV.height * SYF
+    x: (wx - wy) * TW / 2 - (CX - CY) * TW / 2 + CV.width / 2 + SCENE_OFFSET_X,
+    y: (wx + wy) * TH / 2 - wz * TH - (CX + CY) * TH / 2 + CV.height * SYF + SCENE_OFFSET_Y
   };
 }
 
@@ -333,7 +368,7 @@ function drawWorker(wx, wy, helmetCol, walkPhase, baseZ = 0) {
   walkPhase = (walkPhase !== undefined) ? walkPhase : 0;
 
   // Walk swing: legs/arms alternate in Y (depth axis = forward/back)
-  const sw  = Math.sin(walkPhase) * 0.065;   // ±0.065 world units
+  const sw  = Math.sin(walkPhase) * 0.065;   // 卤0.065 world units
   const hL  = shadeHex(helmetCol, -40);
   const hR  = shadeHex(helmetCol, -20);
 
@@ -344,36 +379,36 @@ function drawWorker(wx, wy, helmetCol, walkPhase, baseZ = 0) {
   const jC = '#1e3060', jL = '#121e44', jR = '#182650';  // jacket sleeves
   const sC = '#d4916a', sL = '#aa6a40', sR = '#c07c54';  // skin
 
-  // ── LEFT LEG ──
+  // 鈹€鈹€ LEFT LEG 鈹€鈹€
   part(wx+0.03, wy+0.055-sw, 0.00, 0.11, 0.09, 0.30, pC, pL, pR);
   // left boot
   part(wx+0.01, wy+0.045-sw, 0.00, 0.14, 0.11, 0.07, bC, bL, bR);
   part(wx+0.01, wy+0.045-sw, 0.07, 0.07, 0.10, 0.04, bC, bL, bR);  // boot toe cap
 
-  // ── RIGHT LEG ──
+  // 鈹€鈹€ RIGHT LEG 鈹€鈹€
   part(wx+0.17, wy+0.055+sw, 0.00, 0.11, 0.09, 0.30, pC, pL, pR);
   // right boot
   part(wx+0.15, wy+0.045+sw, 0.00, 0.14, 0.11, 0.07, bC, bL, bR);
   part(wx+0.15, wy+0.045+sw, 0.07, 0.07, 0.10, 0.04, bC, bL, bR);
 
-  // ── TORSO  (hi-vis vest over work shirt) ──
+  // 鈹€鈹€ TORSO  (hi-vis vest over work shirt) 鈹€鈹€
   part(wx-0.01, wy+0.02, 0.30, 0.33, 0.20, 0.42, vC, vL, vR);
 
-  // ── LEFT ARM  (jacket sleeve + hand) ──
+  // 鈹€鈹€ LEFT ARM  (jacket sleeve + hand) 鈹€鈹€
   part(wx-0.11, wy+0.03+sw, 0.52, 0.09, 0.08, 0.30, jC, jL, jR);
   part(wx-0.10, wy+0.025+sw, 0.52, 0.08, 0.07, 0.07, sC, sL, sR);  // hand
 
-  // ── RIGHT ARM ──
+  // 鈹€鈹€ RIGHT ARM 鈹€鈹€
   part(wx+0.33, wy+0.03-sw, 0.52, 0.09, 0.08, 0.30, jC, jL, jR);
   part(wx+0.32, wy+0.025-sw, 0.52, 0.08, 0.07, 0.07, sC, sL, sR);  // hand
 
-  // ── NECK ──
+  // 鈹€鈹€ NECK 鈹€鈹€
   part(wx+0.10, wy+0.055, 0.72, 0.11, 0.09, 0.09, sC, sL, sR);
 
-  // ── HEAD ──
+  // 鈹€鈹€ HEAD 鈹€鈹€
   part(wx+0.04, wy+0.038, 0.81, 0.23, 0.16, 0.22, sC, sL, sR);
 
-  // ── HARD HAT  (wide brim + dome) ──
+  // 鈹€鈹€ HARD HAT  (wide brim + dome) 鈹€鈹€
   part(wx+0.00, wy+0.020, 1.01, 0.30, 0.20, 0.07, helmetCol, hL, hR);  // brim
   part(wx+0.04, wy+0.030, 1.07, 0.21, 0.14, 0.08, helmetCol, hL, hR);  // dome
 }
@@ -419,7 +454,7 @@ function logEv(msg) {
   ['le0','le1','le2','le3'].forEach((id, i) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = evLog[i] || '—';
+    el.textContent = evLog[i] || '鈥�';
     el.className = i === 0 ? 'le new' : 'le';
   });
 }
@@ -436,8 +471,8 @@ function tStr() {
 // Packaging between line and warehouse
 // Warehouse at back (top of scene)
 //
-// Higher (wx+wy) → lower on screen → closer/front
-// Lower (wx+wy)  → higher on screen → further/back
+// Higher (wx+wy) 鈫� lower on screen 鈫� closer/front
+// Lower (wx+wy)  鈫� higher on screen 鈫� further/back
 //
 
 const LINE_Y   = 14;
@@ -445,7 +480,7 @@ const UC_X     = -0.5;  // Uncoiler (feeds steel coil)
 const RF_X     = 3.2;   // Roll Former start
 const RF_END   = 11.4;  // Roll Former end (15 stations)
 const FS_X     = 12.0;  // Flying Saw
-const PO_X     = 13.5;  // Pay-off Table (出料台, after Flying Saw)
+const PO_X     = 13.5;  // Pay-off Table (鍑烘枡鍙�, after Flying Saw)
 const BS_X     = 17.5;  // Bundle / Pack / Strap Station (combined)
 
 const WH_X0    = 3.5;
@@ -480,8 +515,8 @@ const shipping = {
   lift: { ...OUTBOUND_HOME, facing: 'south', carrying: false, forkZ: 0.34 },
 };
 
-// ── Pre-fill warehouse with opening inventory (~64% of capacity) ──
-const INIT_WH = 23;  // 36 slots total → 23 ≈ 64%
+// 鈹€鈹€ Pre-fill warehouse with opening inventory (~64% of capacity) 鈹€鈹€
+const INIT_WH = 23;  // 36 slots total 鈫� 23 鈮� 64%
 (function initWarehouse() {
   for (let i = 0; i < INIT_WH; i++) {
     const col = i % WH_COLS;
@@ -504,7 +539,7 @@ piecesCut     = INIT_WH * PIECES_PER_BUNDLE;
 // ============================================================
 
 function drawFloor() {
-  // Tiles back-to-front (low x+y → high x+y)
+  // Tiles back-to-front (low x+y 鈫� high x+y)
   for (let fy = 0; fy <= 18; fy++) {
     for (let fx = -1; fx <= 24; fx++) {
       let c;
@@ -572,10 +607,10 @@ function drawFloor() {
   lbl(8, INBOUND_LANE_Y + 0.42, 0.01, 'INBOUND FORKLIFT', '#68b8f0', 9);
   lbl(11, OUTBOUND_LANE_Y - 2.5, 0.01, 'OUTBOUND FORKLIFT', '#e9af50', 9);
   lbl(BS_X+1.4, LINE_Y+0.6, 0.01, 'BUNDLE / PACK', 'rgba(60,200,120,0.28)', 10);
-  lbl(8, LINE_Y+0.5, 0.01, 'LINE 35  —  DUCTMATE FLANGE 35', 'rgba(80,160,230,0.28)', 10);
+  lbl(8, LINE_Y+0.5, 0.01, 'LINE 35  鈥�  DUCTMATE FLANGE 35', 'rgba(80,160,230,0.28)', 10);
 }
 
-// ---- PAY-OFF TABLE (出料台 — runout table after Flying Saw) ----
+// ---- PAY-OFF TABLE (鍑烘枡鍙� 鈥� runout table after Flying Saw) ----
 function drawPayoff() {
   const x = PO_X - 0.1, y = LINE_Y - 0.35;
   // Extend the roller bed to the saw discharge while keeping the pickup end in place.
@@ -718,7 +753,7 @@ function drawUncoiler() {
   // Base sled / floor mount
   bx(x - 0.15, y - 0.1, 0, 2.2, 1.2, 0.18, '#181f2a','#101420','#141a24');
 
-  // Main drive body (large boxy cylinder — the big blue Yoder body)
+  // Main drive body (large boxy cylinder 鈥� the big blue Yoder body)
   bx(x, y, 0.18, 1.3, 1.0, 1.9, '#1a3268','#102258','#162e62');
   // Drive body top cap
   bx(x, y, 2.08, 1.3, 1.0, 0.18, '#223878','#182868','#1e3270');
@@ -801,7 +836,7 @@ function drawRF() {
   const nR = 15;
   const step = len / nR;   // ~0.52 per station
 
-  // ── Main bed (low long box, the machine base) ──
+  // 鈹€鈹€ Main bed (low long box, the machine base) 鈹€鈹€
   bx(x, y, 0, len, 1.08, 0.42, '#131c28','#0c1420','#101a24');
   // Bed top surface
   bx(x, y, 0.42, len, 1.08, 0.1, '#1a2535','#111c2a','#152030');
@@ -809,7 +844,7 @@ function drawRF() {
   // Drive shaft running along the back top
   bx(x+0.05, y+0.72, 0.52, len-0.1, 0.22, 0.32, '#1c2d4a','#121e38','#182844');
 
-  // ── 15 roller stations ──
+  // 鈹€鈹€ 15 roller stations 鈹€鈹€
   for (let i = 0; i < nR; i++) {
     const rx = x + i * step;
     const sw = step * 0.68;   // usable station width
@@ -865,7 +900,7 @@ function drawSaw() {
   const armDip = Math.sin(descendPhase * Math.PI) * 0.3;
   bx(x+0.1, y+0.15, 1.3 - armDip, 0.7, 0.5, 0.26, '#304060','#202e50','#283858');
 
-  // ── Blade disc perpendicular to strip direction (Y-Z plane) ──
+  // 鈹€鈹€ Blade disc perpendicular to strip direction (Y-Z plane) 鈹€鈹€
   // Blade descends during cut: rest at z=1.5, cutting at z=0.5
   const bladeZ = 1.5 - 1.0 * Math.sin(descendPhase * Math.PI);
   const bladeCX = FS_X + 0.15;   // blade center X (fixed)
@@ -876,8 +911,8 @@ function drawSaw() {
   ctx.save();
   ctx.translate(bc.x, bc.y);
   // Project Y-Z plane onto screen:
-  //   +Y world → screen vector (-TW/2, TH/2)
-  //   +Z world → screen vector (0, -TH)
+  //   +Y world 鈫� screen vector (-TW/2, TH/2)
+  //   +Z world 鈫� screen vector (0, -TH)
   ctx.transform(-TW/2, TH/2, 0, -TH, 0, 0);
   ctx.rotate(bladeRot);
 
@@ -933,7 +968,7 @@ function drawSaw() {
     });
   }
 
-  // Operator walks the full length of the line: Uncoiler → Pay-off Table
+  // Operator walks the full length of the line: Uncoiler 鈫� Pay-off Table
   const opMid  = (UC_X + PO_X + 1.0) / 2;          // midpoint ~6.5
   const opHalf = (PO_X + 1.0 - UC_X) / 2;          // half-range ~7.0
   const opPatrol = Math.sin(simT * 0.13);            // slow walk, ~48 s full lap
@@ -957,7 +992,7 @@ function drawBundlePackStation() {
   bx(x,     y,    0.28, 0.1, 1.3, 1.0, '#1e3828','#122618','#182e20');
   bx(x+3.0, y,    0.28, 0.12,1.3, 1.0, '#1e3828','#122618','#182e20');
 
-  // Bars accumulating — arranged in a 2-column × N-row grid, all running along X
+  // Bars accumulating 鈥� arranged in a 2-column 脳 N-row grid, all running along X
   // Cross-section: 2 side-by-side, stacking upward row by row
   const BCOLS = 2;
   for (let i = 0; i < pcsAtStation; i++) {
@@ -971,7 +1006,7 @@ function drawBundlePackStation() {
     bx(x+0.15, py,     pz+0.062,    2.8, 0.062,0.052, '#7098a8','#507888','#608898');
   }
 
-  // ── Strapping arch ──
+  // 鈹€鈹€ Strapping arch 鈹€鈹€
   const aL = iso(x+0.6,  y+0.1,  1.6);
   const aR = iso(x+0.6,  y+1.22, 1.6);
   const aT = iso(x+1.0,  y+0.65, 2.3);
@@ -1008,9 +1043,9 @@ function drawBundlePackStation() {
   const ledC = pcsAtStation > 0 ? ['#00ff44','#00cc33','#00ee3c'] : ['#ff2020','#cc1010','#ee1818'];
   bx(x+2.93,y+0.13, 1.5,  0.08,0.08, 0.08, ledC[0],ledC[1],ledC[2]);
 
-  // ── Workers at the station ──
-  drawWorker(x + 2.5,  y - 0.4, '#ffdd00', simT * 1.4); // worker 1 (yellow hat) – left side
-  drawWorker(x + 1.6,  y + 1.4, '#ff8800', simT * 1.4 + Math.PI); // worker 2 (orange hat) – right/rear
+  // 鈹€鈹€ Workers at the station 鈹€鈹€
+  drawWorker(x + 2.5,  y - 0.4, '#ffdd00', simT * 1.4); // worker 1 (yellow hat) 鈥� left side
+  drawWorker(x + 1.6,  y + 1.4, '#ff8800', simT * 1.4 + Math.PI); // worker 2 (orange hat) 鈥� right/rear
 
   lbl(x+1.5, y-0.5, 2.8, 'BUNDLE / PACK / STRAP', '#5adc8a', 9);
 }
@@ -1110,7 +1145,7 @@ function drawWarehouse() {
   }
 
   lbl(...finishedWarehouseLabel,
-    'FINISHED GOODS WAREHOUSE — DUCTMATE 35', '#4ab8e8', 10);
+    'FINISHED GOODS WAREHOUSE 鈥� DUCTMATE 35', '#4ab8e8', 10);
 }
 
 // ---- CEILING LIGHTS ----
@@ -1135,8 +1170,8 @@ function drawLights() {
 
 // ---- METAL STRIP ----
 // Two zones:
-//   1) Uncoiler → Roll Former entry: slight sag (strip weight, not yet constrained)
-//   2) Roll Former → Flying Saw:     flat & level (rollers keep it straight)
+//   1) Uncoiler 鈫� Roll Former entry: slight sag (strip weight, not yet constrained)
+//   2) Roll Former 鈫� Flying Saw:     flat & level (rollers keep it straight)
 function drawStrip() {
   const stripY  = LINE_Y + 0.42;
   const stripZf = 0.92;   // flat height through Roll Former
@@ -1144,7 +1179,7 @@ function drawStrip() {
   const sawEnd  = FS_X + sawT * 0.65 + 0.45;
   const coilExit = UC_X + 2.2;
 
-  // --- Zone 1: Uncoiler exit → Roll Former entry (with gentle sag) ---
+  // --- Zone 1: Uncoiler exit 鈫� Roll Former entry (with gentle sag) ---
   const sagSegs = 14;
   for (let i = 0; i < sagSegs; i++) {
     const t0 = i / sagSegs, t1 = (i + 1) / sagSegs;
@@ -1174,7 +1209,7 @@ function drawStrip() {
   // Small direction-change guide at Roll Former entry
   bx(rfEntry - 0.08, stripY - 0.05, stripZf - 0.1, 0.16, 0.24, 0.14, '#3a6080','#2a5070','#326078');
 
-  // --- Zone 2: Roll Former → Flying Saw (flat, level) ---
+  // --- Zone 2: Roll Former 鈫� Flying Saw (flat, level) ---
   const flatSegs = 20;
   for (let i = 0; i < flatSegs; i++) {
     const t0 = i / flatSegs, t1 = (i + 1) / flatSegs;
@@ -1188,13 +1223,13 @@ function drawStrip() {
   }
 }
 
-// ---- CARRIER WORKER (Pay-off Table → Bundle Station) ----
+// ---- CARRIER WORKER (Pay-off Table 鈫� Bundle Station) ----
 function drawCarrierWorker() {
-  // Phase 0→0.5: walking PO→BS carrying a bar
-  // Phase 0.5→1: returning BS→PO empty-handed
+  // Phase 0鈫�0.5: walking PO鈫払S carrying a bar
+  // Phase 0.5鈫�1: returning BS鈫扨O empty-handed
   const phase = (simT * 0.18) % 1;          // ~11 s round trip
   const goingToBS = phase < 0.5;
-  const t = goingToBS ? phase * 2 : (phase - 0.5) * 2;   // 0→1 along current leg
+  const t = goingToBS ? phase * 2 : (phase - 0.5) * 2;   // 0鈫�1 along current leg
 
   const fromX = goingToBS ? PO_X + 1.2  : BS_X + 0.8;
   const toX   = goingToBS ? BS_X + 0.8  : PO_X + 1.2;
@@ -1296,7 +1331,7 @@ function drawDataChips() {
   const chips = [
     {wx: RF_X+4.0,              wy: LINE_Y-1.7, wz:0, text:`SPD: ${(1.2*SPD).toFixed(1)} m/s`, col:'#4ad8ff'},
     {wx: FS_X+0.5,              wy: LINE_Y-1.7, wz:0, text:`CUT: ${piecesCut}`,                 col:'#4ad8ff'},
-    {wx: BS_X+1.4,              wy: LINE_Y-1.7, wz:0, text:`${pcsAtStation}/${PIECES_PER_BUNDLE} pcs · PKD: ${bundlesPacked}`, col:'#5adc8a'},
+    {wx: BS_X+1.4,              wy: LINE_Y-1.7, wz:0, text:`${pcsAtStation}/${PIECES_PER_BUNDLE} pcs 路 PKD: ${bundlesPacked}`, col:'#5adc8a'},
   ];
   chips.forEach(chip => {
     const p = iso(chip.wx, chip.wy, chip.wz);
@@ -1327,7 +1362,7 @@ function updateShipping(dt) {
       .sort((a, b) => b.whRow - a.whRow || b.whCol - a.whCol)
       .slice(0, ORDER_SIZE);
     shipping.phase = 'arriving';
-    logEv(`Order #${shipping.order} booked · ${ORDER_SIZE} bundles`);
+    logEv(`Order #${shipping.order} booked 路 ${ORDER_SIZE} bundles`);
     return;
   }
 
@@ -1374,15 +1409,15 @@ function updateShipping(dt) {
     bundles.splice(bundles.indexOf(bundle), 1);
     bundlesInWH--;
     lift.carrying = true;
-    logEv(`Order #${shipping.order} · forklift picked up a bundle`);
+    logEv(`Order #${shipping.order} 路 forklift picked up a bundle`);
   } else if (target.action === 'load') {
     lift.carrying = false;
     shipping.loaded++;
-    logEv(`Order #${shipping.order} · loaded ${shipping.loaded}/${ORDER_SIZE}`);
+    logEv(`Order #${shipping.order} 路 loaded ${shipping.loaded}/${ORDER_SIZE}`);
   } else if (target.action === 'clear' && shipping.loaded === ORDER_SIZE) {
     shipping.shipped += shipping.loaded;
     shipping.phase = 'departing';
-    logEv(`Truck departed · order #${shipping.order} shipped (${ORDER_SIZE} bundles)`);
+    logEv(`Truck departed 路 order #${shipping.order} shipped (${ORDER_SIZE} bundles)`);
   }
 }
 
@@ -1435,7 +1470,7 @@ function updateInbound(dt) {
   bundle.y = WH_Y0 + WH_CD / 2;
   inbound.cargo = null;
   bundlesInWH++;
-  logEv(`✓ Bundle stored at WH Bay ${bundle.whCol+1}, Level ${bundle.whRow+1}`);
+  logEv(`鉁� Bundle stored at WH Bay ${bundle.whCol+1}, Level ${bundle.whRow+1}`);
 }
 
 function update(dt) {
@@ -1493,7 +1528,7 @@ function update(dt) {
         b.state = 'moving';
         startInboundDelivery(b);
         bundlesPacked++;
-        logEv(`Bundle #${bundlesPacked} packed → Warehouse Bay ${b.whCol+1}/${b.whRow+1}`);
+        logEv(`Bundle #${bundlesPacked} packed 鈫� Warehouse Bay ${b.whCol+1}/${b.whRow+1}`);
       }
     }
   });
@@ -1599,7 +1634,6 @@ const assignedOrders = [
   { id: 'SIM-CO-003', product: 'D3550GA10', quantity: 8500, shipDate: '2027-01-20', status: 'On hold' },
 ];
 const ordersPanel = document.getElementById('assigned-orders');
-const officeActions = document.getElementById('office-actions');
 const scheduleTrigger = document.getElementById('office-schedule-trigger');
 const ordersView = document.getElementById('orders-view');
 const rawInventoryView = document.getElementById('raw-inventory-view');
@@ -1608,6 +1642,28 @@ const rawInventoryTrigger = document.getElementById('raw-inventory-trigger');
 const finishedInventoryTrigger = document.getElementById('finished-inventory-trigger');
 const finishedInventoryTotal = document.getElementById('finished-inventory-total');
 const scheduleView = document.getElementById('schedule-view');
+const machinesView = document.getElementById('machines-view');
+const manufacturingOrdersView = document.getElementById('manufacturing-orders-view');
+const machinesTrigger = document.getElementById('machines-trigger');
+const manufacturingOrdersTrigger = document.getElementById('manufacturing-orders-trigger');
+const machineAvailability = document.getElementById('machine-availability');
+
+function refreshMachineAvailability() {
+  const indicators = document.querySelectorAll('#eqs .sr');
+  machineAvailability.replaceChildren();
+  for (const indicator of indicators) {
+    const name = document.createElement('dt');
+    const status = document.createElement('dd');
+    const light = indicator.querySelector('.led');
+    name.textContent = indicator.lastElementChild.textContent;
+    status.textContent = light.classList.contains('g') ? 'Green' :
+      light.classList.contains('y') ? 'Yellow' : 'Red';
+    const row = document.createElement('div');
+    row.className = 'pr';
+    row.append(name, status);
+    machineAvailability.append(row);
+  }
+}
 const scheduleRows = document.getElementById('schedule-rows');
 const scheduleForm = document.getElementById('schedule-form');
 const scheduleOrder = document.getElementById('schedule-order');
@@ -1616,9 +1672,9 @@ const scheduleSubmit = document.getElementById('schedule-submit');
 const scheduleCancel = document.getElementById('schedule-cancel');
 const scheduleNotice = document.getElementById('schedule-notice');
 const scheduleDate = document.getElementById('schedule-date');
-const localDate = new Date();
-const scheduleDay = [localDate.getFullYear(), String(localDate.getMonth() + 1).padStart(2, '0'),
-  String(localDate.getDate()).padStart(2, '0')].join('-');
+const scenarioDate = new Date(2027, 6, 5);
+const scheduleDay = [scenarioDate.getFullYear(), String(scenarioDate.getMonth() + 1).padStart(2, '0'),
+  String(scenarioDate.getDate()).padStart(2, '0')].join('-');
 const scheduleStorageKey = 'line35-production-draft:' + scenarioId + ':' + scheduleDay;
 const ordersById = new Map(assignedOrders.map(order => [order.id, order]));
 let editingScheduleEntry = null;
@@ -1637,13 +1693,17 @@ const officeViews = {
   schedule: { title: 'PRODUCTION SCHEDULE', event: 'production_schedule' },
   raw: { title: 'RAW MATERIAL INVENTORY', event: 'raw_material_inventory' },
   finished: { title: 'FINISHED GOODS INVENTORY', event: 'finished_goods_inventory' },
+  machines: { title: 'MACHINES AVAILABILITY', event: 'machines_availability' },
+  manufacturing: { title: 'MANUFACTURING ORDERS', event: 'manufacturing_orders' },
 };
 const officeTriggers = [
-  [ordersTrigger, 'orders', 'office_label'],
+  [ordersTrigger, 'orders', 'planning_menu'],
   [monitorTrigger, 'orders', 'office_computer'],
-  [scheduleTrigger, 'schedule', 'office_label'],
-  [rawInventoryTrigger, 'raw', 'warehouse_label'],
-  [finishedInventoryTrigger, 'finished', 'warehouse_label'],
+  [scheduleTrigger, 'schedule', 'schedule_decision_button'],
+  [rawInventoryTrigger, 'raw', 'planning_menu'],
+  [finishedInventoryTrigger, 'finished', 'planning_menu'],
+  [machinesTrigger, 'machines', 'planning_menu'],
+  [manufacturingOrdersTrigger, 'manufacturing', 'planning_menu'],
 ];
 
 for (const order of assignedOrders) {
@@ -1656,8 +1716,13 @@ for (const order of assignedOrders) {
 
 scheduleDate.dateTime = scheduleDay;
 scheduleDate.textContent = scheduleDay;
+const todayDate = document.getElementById('today-date');
+todayDate.dateTime = scheduleDay;
+todayDate.textContent = new Intl.DateTimeFormat('en-US', {
+  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+}).format(scenarioDate);
 for (const order of assignedOrders) {
-  scheduleOrder.add(new Option(order.id + ' · ' + order.product, order.id));
+  scheduleOrder.add(new Option(order.id + ' 路 ' + order.product, order.id));
 }
 
 function readProductionDraft() {
@@ -1761,23 +1826,12 @@ scheduleCancel.addEventListener('click', () => {
 });
 renderProductionDraft();
 
-function positionOrdersTriggers() {
-  const { x, y, width, depth, height, monitor } = productionOffice;
-  const labelPoint = iso(x + width / 2, y + depth / 2, height + 2.20);
-  const monitorPoint = iso(x + monitor.x + monitor.width / 2, y + monitor.y + monitor.depth / 2,
+function positionOfficeMonitorTrigger() {
+  const { x, y, monitor } = productionOffice;
+  const point = iso(x + monitor.x + monitor.width / 2, y + monitor.y + monitor.depth / 2,
     monitor.z + monitor.height / 2);
-  const halfWidth = officeActions.offsetWidth / 2 + 8;
-  officeActions.style.left = Math.max(halfWidth, Math.min(CV.width - halfWidth, labelPoint.x)) + 'px';
-  officeActions.style.top = Math.max(58, labelPoint.y) + 'px';
-  monitorTrigger.style.left = monitorPoint.x + 'px';
-  monitorTrigger.style.top = monitorPoint.y + 'px';
-  for (const [button, anchor] of [[rawInventoryTrigger, rawWarehouseLabel],
-    [finishedInventoryTrigger, finishedWarehouseLabel]]) {
-    const point = iso(...anchor);
-    const margin = button.offsetWidth / 2 + 8;
-    button.style.left = Math.max(margin, Math.min(CV.width - margin, point.x)) + 'px';
-    button.style.top = (point.y - 19) + 'px';
-  }
+  monitorTrigger.style.left = point.x + 'px';
+  monitorTrigger.style.top = point.y + 'px';
 }
 
 function refreshFinishedInventory() {
@@ -1810,7 +1864,10 @@ function showOfficeView(view, source, opener) {
   scheduleView.hidden = view !== 'schedule';
   rawInventoryView.hidden = view !== 'raw';
   finishedInventoryView.hidden = view !== 'finished';
+  machinesView.hidden = view !== 'machines';
+  manufacturingOrdersView.hidden = view !== 'manufacturing';
   if (view === 'finished') refreshFinishedInventory();
+  if (view === 'machines') refreshMachineAvailability();
   for (const [button, buttonView] of officeTriggers) {
     button.setAttribute('aria-expanded', String(view === buttonView));
   }
@@ -1847,8 +1904,8 @@ ordersExport.addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-positionOrdersTriggers();
-addEventListener('resize', positionOrdersTriggers);
+positionOfficeMonitorTrigger();
+addEventListener('resize', positionOfficeMonitorTrigger);
 
 requestAnimationFrame(loop);
 </script>
