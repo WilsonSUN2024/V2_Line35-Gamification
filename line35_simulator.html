@@ -58,11 +58,20 @@ canvas{display:block}
   background:#0b2137;border-color:#377da6;color:#c4edff
 }
 #planning-controls .office-orders-trigger:hover{background:#173b54;border-color:#63c5ee}
-#planning-controls #office-schedule-trigger{
-  justify-self:center;width:min(620px,calc(100% - 8px));min-height:56px;
-  font-size:15px;background:#123d59;border-color:#63c5ee;color:#f1fbff
+#schedule-decisions{
+  justify-self:center;width:min(800px,100%);display:grid;
+  grid-template-columns:auto repeat(2,minmax(0,1fr));align-items:center;gap:10px
 }
-#planning-controls #office-schedule-trigger:hover{background:#1a5274;color:#fff}
+#schedule-decisions-label{color:#b4d7eb;font:600 15px Consolas,monospace}
+#planning-controls .schedule-decision{
+  min-height:56px;font-size:15px;background:#123d59;border-color:#63c5ee;color:#f1fbff
+}
+#planning-controls .schedule-decision:hover{background:#1a5274;color:#fff}
+@media(max-width:600px){
+  #schedule-decisions{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+  #schedule-decisions-label{grid-column:1/-1;text-align:center;font-size:13px}
+  #planning-controls .schedule-decision{font-size:13px}
+}
 #eqs{top:14px;right:16px;min-width:185px}
 
 #spd{bottom:14px;right:16px;display:flex;align-items:center;gap:10px}
@@ -171,7 +180,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
     <button type="button" id="raw-inventory-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Raw Material Inventory</button>
     <button type="button" id="finished-inventory-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Check Finished Goods Inventory</button>
   </nav>
-  <button type="button" id="office-schedule-trigger" class="office-orders-trigger" aria-controls="assigned-orders" aria-expanded="false">Make a Decision for Today’s Production Schedule</button>
+  <div id="schedule-decisions" role="group" aria-labelledby="schedule-decisions-label">
+    <span id="schedule-decisions-label">Make a Decision for</span>
+    <button type="button" id="office-schedule-trigger" class="office-orders-trigger schedule-decision" aria-controls="assigned-orders" aria-expanded="false">Today’s Production Schedule</button>
+    <button type="button" id="ship-out-schedule-trigger" class="office-orders-trigger schedule-decision" aria-controls="assigned-orders" aria-expanded="false">Today’s Ship-Out Schedule</button>
+  </div>
 </div>
 
 <div class="panel" id="spd">
@@ -256,6 +269,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
   <div id="manufacturing-orders-view" hidden>
     <p class="orders-description">No manufacturing orders are configured for this scenario.</p>
+  </div>
+  <div id="ship-out-schedule-view" hidden>
+    <p class="orders-description">MON Plant · Line 35 · <time id="ship-out-schedule-date"></time></p>
+    <p class="orders-description">No ship-out schedule has been configured for this scenario.</p>
   </div>
   <footer class="orders-footer">
     <p id="orders-log-status" role="status"></p>
@@ -1630,6 +1647,9 @@ const rawInventoryTrigger = document.getElementById('raw-inventory-trigger');
 const finishedInventoryTrigger = document.getElementById('finished-inventory-trigger');
 const finishedInventoryTotal = document.getElementById('finished-inventory-total');
 const scheduleView = document.getElementById('schedule-view');
+const shipOutScheduleTrigger = document.getElementById('ship-out-schedule-trigger');
+const shipOutScheduleView = document.getElementById('ship-out-schedule-view');
+const shipOutScheduleDate = document.getElementById('ship-out-schedule-date');
 const machinesView = document.getElementById('machines-view');
 const manufacturingOrdersView = document.getElementById('manufacturing-orders-view');
 const machinesTrigger = document.getElementById('machines-trigger');
@@ -1691,6 +1711,7 @@ let lastOfficeTrigger = ordersTrigger;
 const officeViews = {
   orders: { title: 'ASSIGNED CUSTOMER ORDERS', event: 'assigned_customer_orders' },
   schedule: { title: 'PRODUCTION SCHEDULE', event: 'production_schedule' },
+  shipOut: { title: 'SHIP-OUT SCHEDULE', event: 'ship_out_schedule' },
   raw: { title: 'RAW MATERIAL INVENTORY', event: 'raw_material_inventory' },
   finished: { title: 'FINISHED GOODS INVENTORY', event: 'finished_goods_inventory' },
   machines: { title: 'MACHINES AVAILABILITY', event: 'machines_availability' },
@@ -1700,6 +1721,7 @@ const officeTriggers = [
   [ordersTrigger, 'orders', 'planning_menu'],
   [monitorTrigger, 'orders', 'office_computer'],
   [scheduleTrigger, 'schedule', 'schedule_decision_button'],
+  [shipOutScheduleTrigger, 'shipOut', 'schedule_decision_button'],
   [rawInventoryTrigger, 'raw', 'planning_menu'],
   [finishedInventoryTrigger, 'finished', 'planning_menu'],
   [machinesTrigger, 'machines', 'planning_menu'],
@@ -1748,8 +1770,8 @@ function loadScheduleDay() {
   const complete = completedSchedules.length === weekDates.length;
   const date = weekDates[Math.min(completedSchedules.length, weekDates.length - 1)];
   scheduleDay = scheduleDateKey(date);
-  todayDate.dateTime = scheduleDate.dateTime = scheduleDay;
-  todayDate.textContent = scheduleDate.textContent = dateFormat.format(date);
+  todayDate.dateTime = scheduleDate.dateTime = shipOutScheduleDate.dateTime = scheduleDay;
+  todayDate.textContent = scheduleDate.textContent = shipOutScheduleDate.textContent = dateFormat.format(date);
   weekDays.forEach((step, index) => {
     const done = index < completedSchedules.length;
     const current = index === completedSchedules.length;
@@ -1921,6 +1943,7 @@ function showOfficeView(view, source, opener) {
   ordersPanel.hidden = !view;
   ordersView.hidden = view !== 'orders';
   scheduleView.hidden = view !== 'schedule';
+  shipOutScheduleView.hidden = view !== 'shipOut';
   rawInventoryView.hidden = view !== 'raw';
   finishedInventoryView.hidden = view !== 'finished';
   machinesView.hidden = view !== 'machines';
