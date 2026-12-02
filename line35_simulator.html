@@ -42,7 +42,7 @@ canvas{display:block}
 #week-days li[data-complete]{border-color:#55d7a2;color:#90e5bd}
 #week-days li[aria-current="step"]{border-color:#63c5ee;color:#f1fbff;font-weight:700}
 #week-status{margin-top:7px;font-size:11px;color:#c4edff}
-#schedule-complete{margin-top:10px;border-color:#63c5ee}
+#schedule-complete,#ship-out-complete{margin-top:10px;border-color:#63c5ee}
 #schedule-complete:disabled{opacity:.45;cursor:default}
 #planning-controls{
   position:absolute;left:50%;bottom:clamp(60px,8vh,80px);transform:translateX(-50%);
@@ -62,6 +62,7 @@ canvas{display:block}
   justify-self:center;width:min(800px,100%);display:grid;
   grid-template-columns:auto repeat(2,minmax(0,1fr));align-items:center;gap:10px
 }
+#next-episode-main{grid-column:1/-1;justify-self:center}
 #schedule-decisions-label{color:#b4d7eb;font:600 15px Consolas,monospace}
 #planning-controls .schedule-decision{
   min-height:56px;font-size:15px;background:#123d59;border-color:#63c5ee;color:#f1fbff
@@ -101,11 +102,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .schedule-table{min-width:540px}
 .schedule-table .orders-action{padding:4px 6px;margin-right:4px}
 .schedule-table .orders-action:disabled{opacity:.42;cursor:default}
-#schedule-notice{font-size:11px;color:#a1bdd7;margin-top:8px;min-height:1.3em}
+#schedule-notice,#ship-out-notice{font-size:11px;color:#a1bdd7;margin-top:8px;min-height:1.3em}
 .office-orders-trigger{font-size:10px;white-space:nowrap;box-shadow:0 0 12px #0c5d8355}
 .office-monitor-trigger{width:25px;height:25px;cursor:pointer;background:transparent;border:1px solid transparent;border-radius:4px}
 .office-monitor-trigger:hover{border-color:#75e3ff;background:#75e3ff24}
-#assigned-orders{z-index:2;top:192px;right:16px;width:min(640px,calc(100% - 32px));
+#assigned-orders{z-index:2;top:192px;right:16px;width:min(920px,calc(100% - 32px));
   max-height:calc(100vh - 208px);overflow:auto;background:#071426f5;padding:16px}
 .orders-header,.orders-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .orders-header h2{font:700 13px Consolas,monospace;letter-spacing:1.2px;color:#8ce4ff}
@@ -119,16 +120,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .orders-table .orders-quantity{text-align:right;font-variant-numeric:tabular-nums}
 .orders-footer{margin-top:14px;flex-wrap:wrap}
 #orders-log-status{font-size:11px;color:#a1bdd7}
-#orders-export{position:absolute;left:16px;bottom:14px;z-index:1}
+#episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 32px)}
 @media(max-width:940px){
   #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
   #eqs,#week-progress{top:84px}
+}
+@media(max-width:360px){
+  #planning-controls{margin-bottom:30px}
 }
 @media(max-width:560px){
   #eqs{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
   #planning-controls{bottom:92px;gap:8px}
   #planner-inputs{gap:8px}
-  #orders-export{bottom:57px}
+  #episode-tools{bottom:57px}
   #assigned-orders{top:64px;max-height:calc(100vh - 80px)}
 }
 @media(max-height:520px){#assigned-orders{top:55px;max-height:calc(100vh - 70px)}}
@@ -184,6 +188,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
     <span id="schedule-decisions-label">Make a Decision for</span>
     <button type="button" id="office-schedule-trigger" class="office-orders-trigger schedule-decision" aria-controls="assigned-orders" aria-expanded="false">Today’s Production Schedule</button>
     <button type="button" id="ship-out-schedule-trigger" class="office-orders-trigger schedule-decision" aria-controls="assigned-orders" aria-expanded="false">Today’s Ship-Out Schedule</button>
+    <button type="button" id="next-episode-main" class="office-orders-trigger schedule-decision" hidden>Next Episode</button>
   </div>
 </div>
 
@@ -199,86 +204,108 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
     <h2 id="assigned-orders-title">ASSIGNED CUSTOMER ORDERS</h2>
     <button type="button" class="orders-action" id="orders-close" aria-label="Close assigned customer orders">Close</button>
   </header>
-  <div id="orders-view">
-  <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-    Synthetic customer orders for this scenario, assigned to the MON plant by the Sales &amp; Order Entry Department.</p>
-  <div class="orders-table-scroll" role="region" aria-label="Assigned customer order table" tabindex="0">
-    <table class="orders-table" aria-labelledby="assigned-orders-title">
-      <thead><tr>
-        <th scope="col">Customer Order ID</th><th scope="col">D35 Product Code</th>
-        <th scope="col" class="orders-quantity">Order Quantity</th>
-        <th scope="col">Promised Ship-Out Date</th><th scope="col">Order Status</th>
-      </tr></thead>
-      <tbody id="assigned-orders-rows"></tbody>
-    </table>
-  </div>
+  <div id="orders-view" hidden>
+    <p class="orders-description"><strong class="orders-data-label">SIMULATED CUSTOMER ORDERS</strong><br>
+      Orders appear on their arrival date. Quantities are in feet.</p>
+    <div class="orders-table-scroll" role="region" aria-label="Assigned customer orders" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">CO</th><th scope="col">Item</th><th scope="col">Order qty (ft)</th><th scope="col">Arrival</th><th scope="col">Ship-out due</th><th scope="col">Status</th><th scope="col">Actual ship-out</th></tr></thead>
+        <tbody id="assigned-orders-rows"></tbody>
+      </table>
+    </div>
   </div>
   <div id="schedule-view" hidden>
-    <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-      MON Plant · Line 35 · <time id="schedule-date"></time><br>
-      Build today's draft from assigned customer orders. The first row runs first in the plan.</p>
-    <form id="schedule-form" class="schedule-form">
-      <label>Customer Order<select id="schedule-order" required></select></label>
-      <label>Planned Quantity<input id="schedule-quantity" type="number" min="1" max="9007199254740991" step="1" required></label>
-      <button type="submit" class="orders-action" id="schedule-submit">Add to Schedule</button>
-      <button type="button" class="orders-action" id="schedule-cancel" hidden>Cancel Edit</button>
+    <p class="orders-description">MON Plant · Line 35 · <time id="schedule-date"></time><br>
+      Plan manufacturing orders in run sequence. The 9-hour day is a planning reference in Phase 1.</p>
+    <form id="schedule-form" class="schedule-form" novalidate>
+      <label>Manufacturing Order<select id="schedule-order" required></select></label>
+      <label>Planned Quantity (ft)<input id="schedule-quantity" type="number" min="1" step="1" required></label>
+      <button type="submit" class="orders-action">Add / Update MO</button>
     </form>
-    <div class="orders-table-scroll" role="region" aria-label="Production schedule table" tabindex="0">
-      <table class="orders-table schedule-table" aria-labelledby="assigned-orders-title">
-        <thead><tr><th scope="col">Sequence</th><th scope="col">Customer Order</th><th scope="col">D35 Product Code</th>
-          <th scope="col" class="orders-quantity">Planned Quantity</th><th scope="col">Actions</th></tr></thead>
+    <p class="inventory-total"><span id="schedule-time-caption"></span> · <output id="schedule-hours"></output></p>
+    <div class="orders-table-scroll" role="region" aria-label="Production schedule" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">Sequence</th><th scope="col">MO</th><th scope="col">Item</th><th scope="col">Planned (ft)</th><th scope="col">Output (ft)</th><th scope="col">Hours</th><th scope="col">Material note</th><th scope="col">Actions</th></tr></thead>
         <tbody id="schedule-rows"></tbody>
       </table>
     </div>
-    <button type="button" class="orders-action" id="schedule-complete">Confirm Day’s Schedule</button>
+    <button type="button" class="orders-action" id="schedule-complete">Confirm Production</button>
     <p id="schedule-notice" role="status"></p>
   </div>
   <div id="raw-inventory-view" hidden>
-    <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-      Example stock for MON Plant · Line 35, grouped by the Steel Req code.</p>
-    <div class="orders-table-scroll" role="region" aria-label="Raw material inventory table" tabindex="0">
-      <table class="orders-table" aria-labelledby="assigned-orders-title">
-        <thead><tr><th scope="col">Steel Req</th><th scope="col" class="orders-quantity">Remaining Coils</th></tr></thead>
-        <tbody>
-          <tr><td>5.210AL40</td><td class="orders-quantity">8</td></tr>
-          <tr><td>5.210GA20</td><td class="orders-quantity">14</td></tr>
-          <tr><td>5.210GN20</td><td class="orders-quantity">5</td></tr>
-          <tr><td>5.210S422</td><td class="orders-quantity">3</td></tr>
-        </tbody>
+    <p class="orders-description">Balances are shared by products using the same material. Coil counts are rounded estimates. Producible feet reflect material availability.</p>
+    <div class="orders-table-scroll" role="region" aria-label="Raw material inventory" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">Material code</th><th scope="col">Approx. remaining coils</th><th scope="col">Producible quantity (ft)</th></tr></thead>
+        <tbody id="raw-inventory-rows"></tbody>
+      </table>
+    </div>
+    <h3 class="ph" style="margin-top:16px">Scheduled Raw Material Arrivals</h3>
+    <div class="orders-table-scroll" role="region" aria-label="Scheduled raw material arrivals" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">Arrival date</th><th scope="col">Material code</th><th scope="col">Coils</th><th scope="col">Producible quantity (ft)</th><th scope="col">Status</th></tr></thead>
+        <tbody id="raw-arrival-rows"></tbody>
       </table>
     </div>
   </div>
   <div id="finished-inventory-view" hidden>
-    <p class="inventory-total">Live simulator stock: <output id="finished-inventory-total"></output></p>
-    <p class="orders-description"><strong class="orders-data-label">SIMULATED DATA</strong><br>
-      Example stock by D35 product code. The simulator tracks live inventory as a single bundle total.</p>
-    <div class="orders-table-scroll" role="region" aria-label="Finished goods inventory table" tabindex="0">
-      <table class="orders-table" aria-labelledby="assigned-orders-title">
-        <thead><tr><th scope="col">D35 Product Code</th><th scope="col" class="orders-quantity">Example Pieces on Hand</th></tr></thead>
-        <tbody>
-          <tr><td>D3510GA</td><td class="orders-quantity">70</td></tr>
-          <tr><td>D3530GA</td><td class="orders-quantity">56</td></tr>
-          <tr><td>D3550GA10</td><td class="orders-quantity">35</td></tr>
-        </tbody>
+    <p class="orders-description">Scheduling balances in feet by item. This table is the stock used for ship-out decisions.</p>
+    <div class="orders-table-scroll" role="region" aria-label="Finished goods inventory" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">Item</th><th scope="col">Available ft</th></tr></thead>
+        <tbody id="finished-inventory-rows"></tbody>
       </table>
     </div>
   </div>
   <div id="machines-view" hidden>
-    <p class="orders-description">Equipment indicators in the current simulation.</p>
+    <p class="orders-description">Equipment indicators in the factory scene. Normal production day is 9 hours for planning.</p>
     <dl id="machine-availability"></dl>
   </div>
   <div id="manufacturing-orders-view" hidden>
-    <p class="orders-description">No manufacturing orders are configured for this scenario.</p>
+    <p class="orders-description">Opening manufacturing orders and their current remaining quantities.</p>
+    <div class="orders-table-scroll" role="region" aria-label="Manufacturing orders" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">MO</th><th scope="col">Item</th><th scope="col">Sch Start</th><th scope="col">MFG Due</th><th scope="col">MO Status</th><th scope="col">Remaining (ft)</th><th scope="col">Rate (ft/h)</th><th scope="col">Required time (h)</th></tr></thead>
+        <tbody id="manufacturing-orders-rows"></tbody>
+      </table>
+    </div>
   </div>
   <div id="ship-out-schedule-view" hidden>
-    <p class="orders-description">MON Plant · Line 35 · <time id="ship-out-schedule-date"></time></p>
-    <p class="orders-description">No ship-out schedule has been configured for this scenario.</p>
+    <p class="orders-description">MON Plant · Line 35 · <time id="ship-out-schedule-date"></time><br>
+      Orders ship in full from available finished goods.</p>
+    <p id="ship-out-notice" role="status"></p>
+    <form id="ship-out-form">
+    <div class="orders-table-scroll" role="region" aria-label="Ship-out decisions" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">CO</th><th scope="col">Item</th><th scope="col">Order qty (ft)</th><th scope="col">Ship-out due</th><th scope="col">Stock (ft)</th><th scope="col">Status</th><th scope="col">Ship</th></tr></thead>
+        <tbody id="ship-out-rows"></tbody>
+      </table>
+    </div>
+      <button type="submit" class="orders-action" id="ship-out-complete">Confirm No Ship-Out &amp; Close Day</button>
+    </form>
+  </div>
+  <div id="episode-results-view" hidden>
+    <p class="orders-description" id="episode-summary" role="status"></p>
+    <div class="orders-table-scroll" role="region" aria-label="Episode customer order results" tabindex="0">
+      <table class="orders-table">
+        <thead><tr><th scope="col">CO</th><th scope="col">Item</th><th scope="col">Order qty (ft)</th><th scope="col">Ship-out due</th><th scope="col">Actual ship-out</th><th scope="col">Status</th></tr></thead>
+        <tbody id="episode-results-rows"></tbody>
+      </table>
+    </div>
+    <div class="orders-footer">
+      <button type="button" class="orders-action" id="next-episode">Next Episode</button>
+      <button type="button" class="orders-action" id="episode-export">Export Behavior Data (JSON)</button>
+    </div>
+    <p class="orders-description" id="episode-notice" role="status"></p>
   </div>
   <footer class="orders-footer">
     <p id="orders-log-status" role="status"></p>
   </footer>
 </section>
-<button type="button" class="orders-action" id="orders-export" hidden>Export Behavioral Logs (JSON)</button>
+<div id="episode-tools">
+  <button type="button" class="orders-action" id="episode-results-trigger" aria-controls="assigned-orders" aria-expanded="false" hidden>View Episode Results</button>
+  <button type="button" class="orders-action" id="orders-export">Export Behavior Data (JSON)</button>
+</div>
 
 <script>
 'use strict';
@@ -1552,7 +1579,6 @@ function update(dt) {
   document.getElementById('p-cut').textContent = piecesCut;
   document.getElementById('p-bnd').textContent = bundlesPacked;
   document.getElementById('p-wh').textContent  = bundlesInWH;
-  if (activeOfficeView === 'finished') refreshFinishedInventory();
   document.getElementById('p-shipped').textContent = shipping.shipped;
   const dockStatus = {
     waiting: 'Awaiting order',
@@ -1629,283 +1655,584 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
-// ---- ASSIGNED CUSTOMER ORDERS ----
-const scenarioId = 'mon-d35-assigned-orders-v1';
-const sessionId = crypto.randomUUID();
-const behavioralLogs = [];
-const assignedOrders = [
-  { id: 'SIM-CO-001', product: 'D3510GA', quantity: 20000, shipDate: '2027-01-15', status: 'Assigned' },
-  { id: 'SIM-CO-002', product: 'D3530GA', quantity: 12500, shipDate: '2027-01-18', status: 'Confirmed' },
-  { id: 'SIM-CO-003', product: 'D3550GA10', quantity: 8500, shipDate: '2027-01-20', status: 'On hold' },
-];
-const ordersPanel = document.getElementById('assigned-orders');
-const scheduleTrigger = document.getElementById('office-schedule-trigger');
-const ordersView = document.getElementById('orders-view');
-const rawInventoryView = document.getElementById('raw-inventory-view');
-const finishedInventoryView = document.getElementById('finished-inventory-view');
-const rawInventoryTrigger = document.getElementById('raw-inventory-trigger');
-const finishedInventoryTrigger = document.getElementById('finished-inventory-trigger');
-const finishedInventoryTotal = document.getElementById('finished-inventory-total');
-const scheduleView = document.getElementById('schedule-view');
-const shipOutScheduleTrigger = document.getElementById('ship-out-schedule-trigger');
-const shipOutScheduleView = document.getElementById('ship-out-schedule-view');
-const shipOutScheduleDate = document.getElementById('ship-out-schedule-date');
-const machinesView = document.getElementById('machines-view');
-const manufacturingOrdersView = document.getElementById('manufacturing-orders-view');
-const machinesTrigger = document.getElementById('machines-trigger');
-const manufacturingOrdersTrigger = document.getElementById('manufacturing-orders-trigger');
-const machineAvailability = document.getElementById('machine-availability');
-
-function refreshMachineAvailability() {
-  const indicators = document.querySelectorAll('#eqs .sr');
-  machineAvailability.replaceChildren();
-  for (const indicator of indicators) {
-    const name = document.createElement('dt');
-    const status = document.createElement('dd');
-    const light = indicator.querySelector('.led');
-    name.textContent = indicator.lastElementChild.textContent;
-    status.textContent = light.classList.contains('g') ? 'Green' :
-      light.classList.contains('y') ? 'Yellow' : 'Red';
-    const row = document.createElement('div');
-    row.className = 'pr';
-    row.append(name, status);
-    machineAvailability.append(row);
-  }
-}
-const scheduleRows = document.getElementById('schedule-rows');
-const scheduleForm = document.getElementById('schedule-form');
-const scheduleOrder = document.getElementById('schedule-order');
-const scheduleQuantity = document.getElementById('schedule-quantity');
-const scheduleSubmit = document.getElementById('schedule-submit');
-const scheduleCancel = document.getElementById('schedule-cancel');
-const scheduleNotice = document.getElementById('schedule-notice');
-const scheduleDate = document.getElementById('schedule-date');
-const scheduleComplete = document.getElementById('schedule-complete');
-const todayDate = document.getElementById('today-date');
-const weekDays = document.querySelectorAll('#week-days li');
-const weekStatus = document.getElementById('week-status');
-const weekDates = Array.from(weekDays, (_, index) => new Date(2027, 6, 5 + index));
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-});
-const weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
-const weekStorageKey = 'line35-completed-schedules:' + scenarioId + ':2027-07-05';
-const draftStoragePrefix = 'line35-production-draft:' + scenarioId + ':';
-
-function scheduleDateKey(date) {
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0')].join('-');
-}
-const ordersById = new Map(assignedOrders.map(order => [order.id, order]));
-let editingScheduleEntry = null;
-const panelTitle = document.getElementById('assigned-orders-title');
-const ordersTrigger = document.getElementById('office-orders-trigger');
-const monitorTrigger = document.getElementById('office-monitor-trigger');
-const ordersClose = document.getElementById('orders-close');
-const ordersLogStatus = document.getElementById('orders-log-status');
-const ordersExport = document.getElementById('orders-export');
-const ordersRows = document.getElementById('assigned-orders-rows');
-const quantityFormat = new Intl.NumberFormat('en-US');
-let activeOfficeView = null;
-let lastOfficeTrigger = ordersTrigger;
-const officeViews = {
-  orders: { title: 'ASSIGNED CUSTOMER ORDERS', event: 'assigned_customer_orders' },
-  schedule: { title: 'PRODUCTION SCHEDULE', event: 'production_schedule' },
-  shipOut: { title: 'SHIP-OUT SCHEDULE', event: 'ship_out_schedule' },
-  raw: { title: 'RAW MATERIAL INVENTORY', event: 'raw_material_inventory' },
-  finished: { title: 'FINISHED GOODS INVENTORY', event: 'finished_goods_inventory' },
-  machines: { title: 'MACHINES AVAILABILITY', event: 'machines_availability' },
-  manufacturing: { title: 'MANUFACTURING ORDERS', event: 'manufacturing_orders' },
+// ---- PHASE 1 SCENARIO AND STATE TRANSITIONS ----
+const simulationDates = ['2022-07-11', '2022-07-12', '2022-07-13', '2022-07-14', '2022-07-15'];
+const normalProductionHours = 9;
+const productionRates = {
+  D3510S4: 3300, D3550GA10: 3400, D3575GA10: 3000, D3515GA: 7200,
+  D3510GA: 7100, D3550AL10: 2500, D3510AL: 5400,
 };
-const officeTriggers = [
-  [ordersTrigger, 'orders', 'planning_menu'],
-  [monitorTrigger, 'orders', 'office_computer'],
-  [scheduleTrigger, 'schedule', 'schedule_decision_button'],
-  [shipOutScheduleTrigger, 'shipOut', 'schedule_decision_button'],
-  [rawInventoryTrigger, 'raw', 'planning_menu'],
-  [finishedInventoryTrigger, 'finished', 'planning_menu'],
-  [machinesTrigger, 'machines', 'planning_menu'],
-  [manufacturingOrdersTrigger, 'manufacturing', 'planning_menu'],
+const productsByMaterial = {
+  '5.210GA20': ['D3510GA', 'D3510GA-NM', 'D3510GAWP', 'D3515GA', 'D3520GA',
+    'D3530GA', 'D3550GA', 'D3550GA10', 'D3550GA10HT', 'D3575GA10'],
+  '5.210S422': ['D3510S4', 'D3550S4', 'D3550S410'],
+  '5.210AL40': ['D3510AL', 'D3550AL10'],
+  '5.210GN20': ['D3530GN', 'D3550GN10'],
+  '5.210S622': ['D3510S6', 'D3550S610'],
+  '5.210AZ20': ['D3530AZ'],
+  '5.210PVC20': ['D3530PVC'],
+};
+const materialByProduct = new Map(Object.entries(productsByMaterial)
+  .flatMap(([material, products]) => products.map(product => [product, material])));
+const materialUsePerFoot = { '5.210S422': 1, '5.210GA20': 1, '5.210AL40': 1 };
+const rawMaterialArrivals = [
+  { date: '2022-07-13', material: '5.210AL40', coils: 4, feet: Math.floor(4000 / 0.1646) },
+  { date: '2022-07-14', material: '5.210GA20', coils: 4, feet: 47000 },
 ];
+// Estimate opening GA coils from the weighted opening MO product mix.
+const gaOpeningCoils = 145 * (35900 * 0.0926 + 143000 * 0.0849) / 178900;
 
-for (const order of assignedOrders) {
-  const row = ordersRows.insertRow();
-  for (const value of [order.id, order.product, quantityFormat.format(order.quantity), order.shipDate, order.status]) {
-    row.insertCell().textContent = value;
-  }
-  row.cells[2].className = 'orders-quantity';
+function initialSimulationState() {
+  return {
+    day: 0,
+    phase: 'production',
+    production: [],
+    mo: [
+      ['M074800', 'D3510S4', 'Released, no activity', '2022-07-07', '2022-07-11', 19000],
+      ['M092110', 'D3550GA10', 'Started', '2022-07-11', '2022-07-12', 12000],
+      ['M096630', 'D3575GA10', 'Released, no activity', '2022-07-08', '2022-07-12', 23900],
+      ['M105620', 'D3550AL10', 'Released, no activity', '2022-07-11', '2022-07-13', 300],
+      ['M111080', 'D3515GA', 'Released, no activity', '2022-07-12', '2022-07-14', 30000],
+      ['M111090', 'D3510GA', 'Released, no activity', '2022-07-11', '2022-07-13', 113000],
+    ].map(([id, item, status, start, due, remaining]) => ({ id, item, status, start, due, remaining })),
+    co: [
+      ['CO001', 'D3510S4', 19000, 11, 14], ['CO002', 'D3550GA10', 12000, 11, 13],
+      ['CO003', 'D3575GA10', 12000, 11, 12], ['CO004', 'D3575GA10', 11900, 12, 15],
+      ['CO005', 'D3550AL10', 300, 11, 14], ['CO006', 'D3515GA', 18000, 11, 14],
+      ['CO007', 'D3515GA', 12000, 12, 15], ['CO008', 'D3510GA', 50000, 11, 15],
+      ['CO009', 'D3510GA', 63000, 13, 18],
+    ].map(([id, item, quantity, arrival, due]) => ({
+      id, item, quantity, arrival: '2022-07-' + arrival, due: '2022-07-' + due, shipped: null,
+    })),
+    raw: { '5.210S422': 18000, '5.210GA20': 145000 },
+    rawCoils: { '5.210S422': 18 * 0.1235, '5.210GA20': gaOpeningCoils },
+    finished: { D3510S4: 2500, D3550GA10: 3000, D3575GA10: 4000,
+      D3550AL10: 300, D3515GA: 5500, D3510GA: 10000 },
+  };
 }
 
-for (const order of assignedOrders) {
-  scheduleOrder.add(new Option(order.id + ' · ' + order.product, order.id));
+function availableCustomerOrders(state) {
+  return state.co.filter(order => order.arrival <= simulationDates[state.day]);
 }
 
-function readScheduleStorage(key) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
-function validScheduleEntries(entries) {
-  return Array.isArray(entries) ? entries.filter(entry => entry && ordersById.has(entry.orderId) &&
-    Number.isSafeInteger(entry.quantity) && entry.quantity > 0) : [];
-}
-
-const completedSchedules = [];
-for (const saved of readScheduleStorage(weekStorageKey)) {
-  const date = weekDates[completedSchedules.length];
-  if (!date || saved?.date !== scheduleDateKey(date)) break;
-  const entries = validScheduleEntries(saved.entries);
-  if (!entries.length) break;
-  completedSchedules.push({ date: saved.date, entries });
-}
-
-let scheduleDay;
-let productionDraft;
-
-function loadScheduleDay() {
-  const complete = completedSchedules.length === weekDates.length;
-  const date = weekDates[Math.min(completedSchedules.length, weekDates.length - 1)];
-  scheduleDay = scheduleDateKey(date);
-  todayDate.dateTime = scheduleDate.dateTime = shipOutScheduleDate.dateTime = scheduleDay;
-  todayDate.textContent = scheduleDate.textContent = shipOutScheduleDate.textContent = dateFormat.format(date);
-  weekDays.forEach((step, index) => {
-    const done = index < completedSchedules.length;
-    const current = index === completedSchedules.length;
-    step.toggleAttribute('data-complete', done);
-    if (current) step.setAttribute('aria-current', 'step');
-    else step.removeAttribute('aria-current');
-    step.setAttribute('aria-label', weekdayFormat.format(weekDates[index]) +
-      (done ? ', complete' : current ? ', current day' : ', upcoming'));
-  });
-  weekStatus.textContent = complete ? 'Week complete · 5 of 5 days' :
-    weekdayFormat.format(date) + ' · ' + completedSchedules.length + ' of 5 days complete';
-  productionDraft = complete ? completedSchedules.at(-1).entries :
-    validScheduleEntries(readScheduleStorage(draftStoragePrefix + scheduleDay));
-  scheduleForm.hidden = scheduleComplete.hidden = complete;
-  resetScheduleForm();
-  renderProductionDraft();
-}
-
-function saveProductionDraft(message) {
-  try {
-    localStorage.setItem(draftStoragePrefix + scheduleDay, JSON.stringify(productionDraft));
-    scheduleNotice.textContent = message + ' Draft saved in this browser.';
-  } catch {
-    scheduleNotice.textContent = message + ' Draft kept for this page session.';
-  }
-  renderProductionDraft();
-}
-
-function resetScheduleForm() {
-  editingScheduleEntry = null;
-  scheduleForm.reset();
-  scheduleSubmit.textContent = 'Add to Schedule';
-  scheduleCancel.hidden = true;
-  scheduleComplete.disabled = !productionDraft.length;
-}
-
-function renderProductionDraft() {
-  scheduleRows.replaceChildren();
-  scheduleComplete.disabled = !productionDraft.length || editingScheduleEntry !== null;
-  if (!productionDraft.length) {
-    const empty = scheduleRows.insertRow().insertCell();
-    empty.colSpan = 5;
-    empty.textContent = 'No production planned for today. Add a customer order above.';
-    return;
-  }
-  productionDraft.forEach((entry, index) => {
-    const row = scheduleRows.insertRow();
-    const order = ordersById.get(entry.orderId);
-    for (const value of [index + 1, order.id, order.product, quantityFormat.format(entry.quantity)]) {
-      row.insertCell().textContent = value;
+function applyProduction(state, plan) {
+  if (state.phase !== 'production') throw new Error('Production is already closed for this day.');
+  const next = structuredClone(state);
+  const seen = new Set();
+  next.production = plan.map(({ id, quantity }) => {
+    const order = next.mo.find(mo => mo.id === id);
+    if (!order || seen.has(id) || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > order.remaining) {
+      throw new Error('Invalid planned quantity or duplicate manufacturing order: ' + id);
     }
-    row.cells[3].className = 'orders-quantity';
-    const actions = row.insertCell();
-    if (completedSchedules.length === weekDates.length) return;
-    const addAction = (label, disabled, action) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'orders-action';
-      button.textContent = label;
-      button.setAttribute('aria-label', label + ' row ' + (index + 1) + ' (' + order.id + ')');
-      button.disabled = disabled;
-      button.addEventListener('click', action);
-      actions.append(button);
-    };
-    const move = offset => {
-      const [moved] = productionDraft.splice(index, 1);
-      const newIndex = index + offset;
-      productionDraft.splice(newIndex, 0, moved);
-      saveProductionDraft('Sequence updated.');
-      scheduleRows.rows[newIndex].cells[4].querySelector('button').focus();
-    };
-    addAction('Edit', false, () => {
-      editingScheduleEntry = entry;
-      scheduleOrder.value = entry.orderId;
-      scheduleQuantity.value = entry.quantity;
-      scheduleSubmit.textContent = 'Save Changes';
-      scheduleCancel.hidden = false;
-      scheduleComplete.disabled = true;
-      scheduleQuantity.focus();
-    });
-    addAction('Up', index === 0, () => move(-1));
-    addAction('Down', index === productionDraft.length - 1, () => move(1));
-    addAction('Remove', false, () => {
-      if (editingScheduleEntry === entry) resetScheduleForm();
-      productionDraft.splice(index, 1);
-      saveProductionDraft('Row removed.');
-      scheduleOrder.focus();
-    });
+    seen.add(id);
+    const material = materialByProduct.get(order.item);
+    const rate = productionRates[order.item];
+    const use = materialUsePerFoot[material];
+    const blocked = !material ? 'Material mapping missing' :
+      !Object.hasOwn(next.raw, material) ? 'No stock received for ' + material :
+      !rate || !use ? 'Production or material rate missing' : '';
+    const actual = blocked ? 0 : Math.min(quantity, Math.floor(next.raw[material] / use));
+    if (actual > 0) {
+      const before = next.raw[material];
+      next.raw[material] -= actual * use;
+      next.rawCoils[material] *= next.raw[material] / before;
+      next.finished[order.item] = (next.finished[order.item] ?? 0) + actual;
+      order.remaining -= actual;
+      order.status = order.remaining === 0 ? 'Completed' : 'Started';
+    }
+    return { id, item: order.item, quantity, actual, hours: rate ? actual / rate : 0,
+      note: blocked || (actual < quantity ? 'Limited by raw material' : '') };
   });
+  next.phase = 'shipping';
+  return next;
 }
 
+function applyShipping(state, ids) {
+  if (state.phase !== 'shipping') throw new Error('Confirm production before shipping.');
+  const next = structuredClone(state);
+  const available = availableCustomerOrders(next);
+  for (const id of ids) {
+    const order = available.find(co => co.id === id && !co.shipped);
+    if (!order) throw new Error('Customer order is unavailable: ' + id);
+    if ((next.finished[order.item] ?? 0) < order.quantity) {
+      throw new Error('Insufficient finished goods for ' + id + '. Full shipments only.');
+    }
+    next.finished[order.item] -= order.quantity;
+    order.shipped = simulationDates[state.day];
+  }
+  if (state.day + 1 === simulationDates.length) next.phase = 'complete';
+  else {
+    next.day++;
+    next.phase = 'production';
+    next.production = [];
+    const date = simulationDates[next.day];
+    for (const receipt of rawMaterialArrivals.filter(arrival => arrival.date === date)) {
+      next.raw[receipt.material] = (next.raw[receipt.material] ?? 0) + receipt.feet;
+      next.rawCoils[receipt.material] = (next.rawCoils[receipt.material] ?? 0) + receipt.coils;
+    }
+  }
+  return next;
+}
+
+const scenarioId = 'mon-d35-phase1-2022-07-11';
+const episodeLimit = 5;
+let participantId = crypto.randomUUID();
+const byId = id => document.getElementById(id);
+const ordersPanel = byId('assigned-orders');
+const ordersClose = byId('orders-close');
+const ordersExport = byId('orders-export');
+const scheduleForm = byId('schedule-form');
+const scheduleOrder = byId('schedule-order');
+const scheduleQuantity = byId('schedule-quantity');
+const scheduleComplete = byId('schedule-complete');
+const scheduleNotice = byId('schedule-notice');
+const shipForm = byId('ship-out-form');
+const shipNotice = byId('ship-out-notice');
+const shipComplete = byId('ship-out-complete');
+const numberFormat = new Intl.NumberFormat('en-US');
+const hoursFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const dateFormat = new Intl.DateTimeFormat('en-US', {
+  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
+});
+const weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
+const saveKey = 'line35:' + scenarioId;
+const draft = [];
+const shipSelection = new Set();
+let journal = [];
+let savedJournal = null;
+let state = initialSimulationState();
+let episode = 1;
+const episodeHistory = [];
+
+function customerOrderResults(snapshot) {
+  return snapshot.co.map(co => ({
+    orderId: co.id, item: co.item, quantityFt: co.quantity, arrivalDate: co.arrival,
+    dueDate: co.due, actualShipOutDate: co.shipped, status: co.shipped ? 'Completed' : 'Open',
+    onTime: co.shipped ? co.shipped <= co.due : null,
+  }));
+}
+
+function startNextEpisode() {
+  if (state.phase !== 'complete' || episode >= episodeLimit) throw new Error('The next episode is unavailable.');
+  episodeHistory.push(customerOrderResults(state));
+  episode++;
+  state = initialSimulationState();
+}
+
+try {
+  savedJournal = localStorage.getItem(saveKey);
+  if (savedJournal !== null) {
+    const saved = JSON.parse(savedJournal);
+    if (!Array.isArray(saved)) throw new Error('Invalid saved week.');
+    for (const entry of saved) {
+      if ((entry.episode ?? 1) !== episode || entry.day !== state.day || entry.phase !== state.phase) {
+        throw new Error('Invalid saved episode or day.');
+      }
+      if (entry.kind === 'next_episode') startNextEpisode();
+      else if (entry.kind !== 'button_click') {
+        state = state.phase === 'production' ? applyProduction(state, entry.plan) : applyShipping(state, entry.ids);
+      }
+      journal.push(entry);
+    }
+    participantId = saved.find(entry => typeof entry.participantId === 'string')?.participantId ?? participantId;
+  }
+} catch {
+  state = initialSimulationState();
+  journal = [];
+  episode = 1;
+  episodeHistory.length = 0;
+}
+
+function recordEntry(entry) {
+  const updated = [...journal, { episode, day: state.day, phase: state.phase, participantId, ...entry }];
+  const serialized = JSON.stringify(updated);
+  let notice = '';
+  try {
+    if (localStorage.getItem(saveKey) !== savedJournal) {
+      throw new Error('This week changed in another tab. Refresh before submitting.');
+    }
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+  }
+  try {
+    localStorage.setItem(saveKey, serialized);
+    savedJournal = serialized;
+  } catch {
+    notice = ' Progress is available for this page session only.';
+  }
+  journal = updated;
+  return notice;
+}
+
+function recordDecision(next, decision) {
+  const notice = recordEntry({ kind: 'decision', timestamp: new Date().toISOString(), ...decision });
+  state = next;
+  return notice;
+}
+
+function renderEpisodeResults() {
+  const results = customerOrderResults(state);
+  const rows = byId('episode-results-rows');
+  rows.replaceChildren();
+  for (const result of results) {
+    tableRow(rows, [result.orderId, result.item, numberFormat.format(result.quantityFt), result.dueDate,
+      result.actualShipOutDate ?? '—', result.status]);
+  }
+  const completed = results.filter(result => result.status === 'Completed').length;
+  byId('episode-summary').textContent = 'Episode ' + episode + ' of ' + episodeLimit + ' · ' +
+    completed + ' of ' + results.length + ' customer orders completed.' +
+    (episode === episodeLimit ? ' Study complete.' : '');
+  for (const id of ['next-episode', 'next-episode-main']) {
+    const next = byId(id);
+    next.hidden = episode >= episodeLimit;
+    next.textContent = 'Start Episode ' + (episode + 1);
+  }
+}
+
+function studyExport() {
+  const episodes = Array.from({ length: episode }, (_, index) => ({
+    episode: index + 1,
+    decisions: [],
+    customerOrderResults: episodeHistory[index] ??
+      (index + 1 === episode && state.phase === 'complete' ? customerOrderResults(state) : null),
+  }));
+  let clicks = [];
+  for (const entry of journal) {
+    if (entry.kind === 'button_click') {
+      clicks.push({ sequence: clicks.length + 1, button: entry.button, timestamp: entry.timestamp });
+    } else if (entry.kind === 'next_episode') {
+      clicks = [];
+    } else {
+      episodes[(entry.episode ?? 1) - 1].decisions.push({
+        date: simulationDates[entry.day],
+        type: entry.phase === 'production' ? 'production' : 'ship_out',
+        confirmedAt: entry.timestamp ?? null,
+        buttonClicksBeforeConfirmation: clicks,
+      });
+      clicks = [];
+    }
+  }
+  return { schemaVersion: 2, participantId, scenarioId, episodes };
+}
+
+function tableRow(body, values) {
+  const row = body.insertRow();
+  for (const value of values) row.insertCell().textContent = value;
+  return row;
+}
+
+function action(label, description, handler, disabled = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'orders-action';
+  button.textContent = label;
+  button.setAttribute('aria-label', description);
+  button.disabled = disabled;
+  button.addEventListener('click', handler);
+  return button;
+}
+
+function renderTables() {
+  const orderRows = byId('assigned-orders-rows');
+  orderRows.replaceChildren();
+  for (const co of availableCustomerOrders(state)) {
+    tableRow(orderRows, [co.id, co.item, numberFormat.format(co.quantity), co.arrival, co.due,
+      co.shipped ? 'Completed' : 'Open', co.shipped ?? '—']);
+  }
+  const moRows = byId('manufacturing-orders-rows');
+  moRows.replaceChildren();
+  for (const mo of state.mo) {
+    tableRow(moRows, [mo.id, mo.item, mo.start, mo.due, mo.status, numberFormat.format(mo.remaining),
+      numberFormat.format(productionRates[mo.item]), hoursFormat.format(mo.remaining / productionRates[mo.item])]);
+  }
+  const rawRows = byId('raw-inventory-rows');
+  rawRows.replaceChildren();
+  const materials = new Set([...Object.keys(state.raw), ...rawMaterialArrivals.map(receipt => receipt.material)]);
+  for (const material of materials) {
+    const feet = state.raw[material] ?? 0;
+    const coils = state.rawCoils[material] ?? 0;
+    const coilLabel = coils === 0 ? '0' : coils < 1 ? '<1' : '≈ ' + numberFormat.format(Math.round(coils));
+    tableRow(rawRows, [material, coilLabel, numberFormat.format(Math.floor(feet / materialUsePerFoot[material]))]);
+  }
+  const arrivalRows = byId('raw-arrival-rows');
+  arrivalRows.replaceChildren();
+  for (const receipt of rawMaterialArrivals) {
+    const status = receipt.date <= simulationDates[state.day] ? 'Received' : 'Expected before production';
+    tableRow(arrivalRows, [receipt.date, receipt.material, receipt.coils, numberFormat.format(receipt.feet), status]);
+  }
+  const finishedRows = byId('finished-inventory-rows');
+  finishedRows.replaceChildren();
+  for (const [product, feet] of Object.entries(state.finished)) {
+    tableRow(finishedRows, [product, numberFormat.format(feet)]);
+  }
+}
+
+function updateQuantityLimit() {
+  const order = state.mo.find(mo => mo.id === scheduleOrder.value);
+  scheduleQuantity.max = order?.remaining ?? 0;
+  scheduleQuantity.value = draft.find(entry => entry.id === order?.id)?.quantity ?? '';
+}
+
+function renderPlan() {
+  const rows = byId('schedule-rows');
+  rows.replaceChildren();
+  const planning = state.phase === 'production';
+  const plan = planning ? applyProduction(state, draft).production : state.production;
+  for (const [index, entry] of plan.entries()) {
+    const hours = planning ? entry.quantity / productionRates[entry.item] : entry.hours;
+    const row = tableRow(rows, [index + 1, entry.id, entry.item, numberFormat.format(entry.quantity),
+      numberFormat.format(entry.actual), hoursFormat.format(hours), entry.note || '—']);
+    const controls = row.insertCell();
+    if (!planning) continue;
+    const move = offset => {
+      const [moved] = draft.splice(index, 1);
+      draft.splice(index + offset, 0, moved);
+      renderPlan();
+      rows.rows[index + offset].lastElementChild.querySelector('button:not([disabled])').focus();
+    };
+    controls.append(
+      action('↑', 'Move ' + entry.id + ' up', () => move(-1), index === 0),
+      action('↓', 'Move ' + entry.id + ' down', () => move(1), index === draft.length - 1),
+      action('Remove', 'Remove ' + entry.id, () => {
+        draft.splice(index, 1);
+        updateQuantityLimit();
+        renderPlan();
+        scheduleOrder.focus();
+      }),
+    );
+  }
+  const hours = plan.reduce((sum, entry) => sum +
+    (planning ? entry.quantity / productionRates[entry.item] : entry.hours), 0);
+  byId('schedule-time-caption').textContent = planning ? 'Planned hours / actual output preview' : 'Actual hours / output';
+  byId('schedule-hours').textContent = hoursFormat.format(hours) + ' h · Normal day ' + normalProductionHours + ' h';
+  scheduleComplete.textContent = draft.length ? 'Confirm Production' : 'Confirm No Production';
+}
+
+function renderShipOut() {
+  const rows = byId('ship-out-rows');
+  rows.replaceChildren();
+  const ready = state.phase === 'shipping';
+  const orders = availableCustomerOrders(state).filter(co => ready ? !co.shipped : co.shipped === simulationDates[state.day]);
+  for (const co of orders) {
+    const stock = state.finished[co.item] ?? 0;
+    const selected = shipSelection.has(co.id);
+    const allocated = orders.filter(other => other.item === co.item && shipSelection.has(other.id))
+      .reduce((sum, other) => sum + other.quantity, 0);
+    const row = tableRow(rows, [co.id, co.item, numberFormat.format(co.quantity), co.due,
+      numberFormat.format(stock), ready && stock - allocated < co.quantity && !selected ? 'Insufficient stock' :
+        ready ? 'Open' : 'Completed']);
+    if (!ready) {
+      row.insertCell().textContent = '—';
+      continue;
+    }
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.id = 'select-' + co.id;
+    check.checked = selected;
+    check.disabled = !selected && stock - allocated < co.quantity;
+    check.setAttribute('aria-label', 'Ship ' + co.id + ' in full');
+    check.addEventListener('change', () => {
+      if (check.checked) shipSelection.add(co.id);
+      else shipSelection.delete(co.id);
+      renderShipOut();
+      byId(check.id).focus();
+    });
+    row.insertCell().append(check);
+  }
+  shipForm.hidden = state.phase === 'production';
+  shipComplete.hidden = !ready;
+  shipComplete.textContent = shipSelection.size ? 'Confirm Ship-Out & Close Day' : 'Confirm No Ship-Out & Close Day';
+}
+
+function renderDay() {
+  const date = simulationDates[state.day];
+  const complete = state.phase === 'complete';
+  const daysDone = state.day + Number(complete);
+  for (const id of ['today-date', 'schedule-date', 'ship-out-schedule-date']) {
+    byId(id).dateTime = date;
+    byId(id).textContent = dateFormat.format(new Date(date));
+  }
+  document.querySelectorAll('#week-days li').forEach((step, index) => {
+    step.toggleAttribute('data-complete', index < daysDone);
+    if (index === daysDone) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
+  byId('week-progress-title').textContent = 'Episode ' + episode + ' / ' + episodeLimit + ' · Weekly Progress';
+  byId('episode-results-trigger').hidden = !complete;
+  if (complete) renderEpisodeResults();
+  else byId('next-episode-main').hidden = true;
+  byId('week-status').textContent = complete ? 'Week complete · 5 of 5 days' :
+    weekdayFormat.format(new Date(date)) + ' · ' + daysDone + ' of 5 days complete · ' +
+    (state.phase === 'production' ? 'Production' : 'Ship-out');
+  const planning = state.phase === 'production';
+  scheduleForm.hidden = scheduleComplete.hidden = !planning;
+  scheduleOrder.replaceChildren();
+  for (const mo of state.mo.filter(order => order.remaining > 0)) {
+    scheduleOrder.add(new Option(mo.id + ' · ' + mo.item + ' · ' + numberFormat.format(mo.remaining) + ' ft left', mo.id));
+  }
+  updateQuantityLimit();
+  renderPlan();
+  renderTables();
+  renderShipOut();
+  scheduleNotice.textContent = planning ? 'Add or update one quantity per MO. Confirm to run today’s production.' :
+    'Production is confirmed for ' + date + '. Review actual output above.';
+  shipNotice.textContent = complete ? 'All five days are complete.' : planning ?
+    'Confirm today’s production before choosing shipments.' :
+    'Select whole customer orders, or confirm no shipments to close the day.';
+}
+
+scheduleOrder.addEventListener('change', updateQuantityLimit);
 scheduleForm.addEventListener('submit', event => {
   event.preventDefault();
+  const mo = state.mo.find(order => order.id === scheduleOrder.value);
   const quantity = scheduleQuantity.valueAsNumber;
-  const orderId = scheduleOrder.value;
-  if (completedSchedules.length === weekDates.length || !ordersById.has(orderId) ||
-      !Number.isSafeInteger(quantity) || quantity < 1) return;
-  if (editingScheduleEntry) {
-    Object.assign(editingScheduleEntry, { orderId, quantity });
-    saveProductionDraft('Row updated.');
-  } else {
-    productionDraft.push({ orderId, quantity });
-    saveProductionDraft('Row added.');
+  if (state.phase !== 'production') return;
+  if (!mo) {
+    scheduleNotice.textContent = 'Select a manufacturing order.';
+    scheduleOrder.focus();
+    return;
   }
-  resetScheduleForm();
-  scheduleOrder.focus();
-});
-scheduleCancel.addEventListener('click', () => {
-  resetScheduleForm();
-  scheduleOrder.focus();
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > mo.remaining) {
+    scheduleNotice.textContent = 'Enter a whole number from 1 to ' +
+      numberFormat.format(mo.remaining) + ' ft for ' + mo.id + '.';
+    scheduleQuantity.focus();
+    return;
+  }
+  const row = draft.find(entry => entry.id === mo.id);
+  if (row) row.quantity = quantity;
+  else draft.push({ id: mo.id, quantity });
+  renderPlan();
+  scheduleNotice.textContent = 'Planned quantity saved to today’s draft.';
 });
 scheduleComplete.addEventListener('click', () => {
-  if (!productionDraft.length || editingScheduleEntry || completedSchedules.length === weekDates.length) return;
-  completedSchedules.push({ date: scheduleDay, entries: productionDraft });
-  let saveNotice = '';
+  const plan = draft.map(entry => ({ ...entry }));
   try {
-    localStorage.setItem(weekStorageKey, JSON.stringify(completedSchedules));
-  } catch {
-    saveNotice = ' Progress is kept for this page session.';
-  }
-  loadScheduleDay();
-  if (completedSchedules.length === weekDates.length) {
-    scheduleNotice.textContent = 'Friday’s schedule confirmed. All five days are complete.' + saveNotice;
+    const notice = recordDecision(applyProduction(state, plan), { plan });
+    draft.length = 0;
+    renderDay();
+    scheduleNotice.textContent = 'Production recorded. Open Today’s Ship-Out Schedule to close the day.' + notice;
     ordersClose.focus();
-  } else {
-    scheduleNotice.textContent = 'Schedule confirmed. Now planning ' +
-      weekdayFormat.format(weekDates[completedSchedules.length]) + '.' + saveNotice;
-    scheduleOrder.focus();
+  } catch (error) {
+    scheduleNotice.textContent = error.message;
   }
 });
-loadScheduleDay();
-if (completedSchedules.length === weekDates.length) {
-  scheduleNotice.textContent = 'All five daily schedules have been confirmed.';
+shipForm.addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const ids = [...shipSelection].sort();
+    const notice = recordDecision(applyShipping(state, ids), { ids });
+    shipSelection.clear();
+    renderDay();
+    if (state.phase === 'complete') {
+      byId('episode-notice').textContent = notice.trim();
+      const resultsTrigger = byId('episode-results-trigger');
+      showOfficeView('results', resultsTrigger);
+    } else {
+      shipNotice.textContent = 'Day closed. The next day is ready for production.' + notice;
+      ordersClose.focus();
+    }
+  } catch (error) {
+    shipNotice.textContent = error.message;
+  }
+});
+
+const officeViews = [
+  ['results', 'EPISODE RESULTS', 'episode-results-view', 'episode-results-trigger'],
+  ['orders', 'ASSIGNED CUSTOMER ORDERS', 'orders-view', 'office-orders-trigger'],
+  ['schedule', 'PRODUCTION SCHEDULE', 'schedule-view', 'office-schedule-trigger'],
+  ['shipOut', 'SHIP-OUT SCHEDULE', 'ship-out-schedule-view', 'ship-out-schedule-trigger'],
+  ['raw', 'RAW MATERIAL INVENTORY', 'raw-inventory-view', 'raw-inventory-trigger'],
+  ['finished', 'FINISHED GOODS INVENTORY', 'finished-inventory-view', 'finished-inventory-trigger'],
+  ['machines', 'MACHINES AVAILABILITY', 'machines-view', 'machines-trigger'],
+  ['manufacturing', 'MANUFACTURING ORDERS', 'manufacturing-orders-view', 'manufacturing-orders-trigger'],
+];
+const monitorTrigger = byId('office-monitor-trigger');
+let activeOfficeView = null;
+let lastOfficeTrigger = byId('office-orders-trigger');
+
+function refreshMachineAvailability() {
+  const list = byId('machine-availability');
+  list.replaceChildren();
+  for (const indicator of document.querySelectorAll('#eqs .sr')) {
+    const row = document.createElement('div');
+    row.className = 'pr';
+    const name = document.createElement('dt');
+    const status = document.createElement('dd');
+    name.textContent = indicator.lastElementChild.textContent;
+    const light = indicator.querySelector('.led');
+    status.textContent = light.classList.contains('g') ? 'Green' :
+      light.classList.contains('y') ? 'Yellow' : 'Red';
+    row.append(name, status);
+    list.append(row);
+  }
 }
+
+function recordButtonClick(button) {
+  if (state.phase === 'complete') return;
+  try {
+    const notice = recordEntry({ kind: 'button_click', button: button.id, timestamp: new Date().toISOString() });
+    byId('orders-log-status').textContent = notice.trim();
+  } catch (error) {
+    byId('orders-log-status').textContent = error.message;
+  }
+}
+
+function showOfficeView(view, opener) {
+  if (view === activeOfficeView) return;
+  activeOfficeView = view;
+  ordersPanel.hidden = !view;
+  for (const [key, title, panelId, triggerId] of officeViews) {
+    const open = key === view;
+    byId(panelId).hidden = !open;
+    byId(triggerId).setAttribute('aria-expanded', String(open));
+    if (open) {
+      byId('assigned-orders-title').textContent = title;
+      ordersClose.setAttribute('aria-label', 'Close ' + title.toLowerCase());
+    }
+  }
+  monitorTrigger.setAttribute('aria-expanded', String(view === 'orders'));
+  if (view) {
+    lastOfficeTrigger = opener;
+    if (view === 'machines') refreshMachineAvailability();
+    ordersClose.focus();
+  } else lastOfficeTrigger.focus();
+}
+
+for (const [view, , , triggerId] of officeViews) {
+  const trigger = byId(triggerId);
+  trigger.addEventListener('click', () => {
+    if (view !== 'results') recordButtonClick(trigger);
+    showOfficeView(view, trigger);
+  });
+}
+monitorTrigger.addEventListener('click', () => {
+  recordButtonClick(monitorTrigger);
+  showOfficeView('orders', monitorTrigger);
+});
+ordersClose.addEventListener('click', () => showOfficeView(null));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !activeOfficeView) return;
+  event.preventDefault();
+  showOfficeView(null);
+});
+function advanceEpisode() {
+  if (state.phase !== 'complete' || episode >= episodeLimit) return;
+  try {
+    const notice = recordEntry({ kind: 'next_episode' });
+    startNextEpisode();
+    draft.length = 0;
+    shipSelection.clear();
+    showOfficeView(null);
+    renderDay();
+    byId('orders-log-status').textContent = notice.trim();
+    byId('office-schedule-trigger').focus();
+  } catch (error) {
+    byId('episode-notice').textContent = error.message;
+    showOfficeView('results', byId('episode-results-trigger'));
+  }
+}
+byId('next-episode').addEventListener('click', advanceEpisode);
+byId('next-episode-main').addEventListener('click', advanceEpisode);
 
 function positionOfficeMonitorTrigger() {
   const { x, y, monitor } = productionOffice;
@@ -1915,76 +2242,22 @@ function positionOfficeMonitorTrigger() {
   monitorTrigger.style.top = point.y + 'px';
 }
 
-function refreshFinishedInventory() {
-  const text = bundlesInWH + ' / ' + (WH_COLS * WH_LEVELS) + ' bundles';
-  if (finishedInventoryTotal.value !== text) finishedInventoryTotal.value = text;
-}
+renderDay();
+if (state.phase === 'complete') showOfficeView('results', byId('episode-results-trigger'));
 
-function logOrdersEvent(eventType, source) {
-  behavioralLogs.push({
-    eventType,
-    timestamp: new Date().toISOString(),
-    simulationTimeSeconds: simT,
-    sessionId,
-    scenarioId,
-    source,
-  });
-  ordersLogStatus.textContent = behavioralLogs.length + (behavioralLogs.length === 1
-    ? ' event recorded in this session' : ' events recorded in this session');
-  ordersExport.hidden = false;
-}
-
-function showOfficeView(view, source, opener) {
-  if (view === activeOfficeView) return;
-  if (activeOfficeView) {
-    logOrdersEvent(officeViews[activeOfficeView].event + '_closed', view ? 'view_switch' : source);
-  }
-  activeOfficeView = view;
-  ordersPanel.hidden = !view;
-  ordersView.hidden = view !== 'orders';
-  scheduleView.hidden = view !== 'schedule';
-  shipOutScheduleView.hidden = view !== 'shipOut';
-  rawInventoryView.hidden = view !== 'raw';
-  finishedInventoryView.hidden = view !== 'finished';
-  machinesView.hidden = view !== 'machines';
-  manufacturingOrdersView.hidden = view !== 'manufacturing';
-  if (view === 'finished') refreshFinishedInventory();
-  if (view === 'machines') refreshMachineAvailability();
-  for (const [button, buttonView] of officeTriggers) {
-    button.setAttribute('aria-expanded', String(view === buttonView));
-  }
-  if (view) {
-    lastOfficeTrigger = opener;
-    panelTitle.textContent = officeViews[view].title;
-    ordersClose.setAttribute('aria-label', 'Close ' + officeViews[view].title.toLowerCase());
-    logOrdersEvent(officeViews[view].event + '_opened', source);
-    ordersClose.focus();
-  } else {
-    lastOfficeTrigger.focus();
-  }
-}
-
-for (const [button, view, source] of officeTriggers) {
-  button.addEventListener('click', () => showOfficeView(view, source, button));
-}
-ordersClose.addEventListener('click', () => showOfficeView(null, 'close_button'));
-document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !activeOfficeView) return;
-  event.preventDefault();
-  showOfficeView(null, 'escape_key');
-});
-
-ordersExport.addEventListener('click', () => {
-  const json = JSON.stringify({ schemaVersion: 1, sessionId, scenarioId, events: behavioralLogs }, null, 2);
+function downloadStudyData() {
+  const json = JSON.stringify(studyExport(), null, 2);
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'line35-behavior-' + sessionId + '.json';
+  link.download = 'line35-study-' + participantId + '.json';
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+}
+ordersExport.addEventListener('click', downloadStudyData);
+byId('episode-export').addEventListener('click', downloadStudyData);
 
 positionOfficeMonitorTrigger();
 addEventListener('resize', positionOfficeMonitorTrigger);
