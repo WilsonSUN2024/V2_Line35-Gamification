@@ -38,7 +38,9 @@ canvas{display:block}
 
 #weekly-tools{position:absolute;top:14px;left:16px;width:224px;z-index:1}
 #week-progress{position:relative}
-#user-guide-trigger{margin-top:8px;padding:9px 15px;font-size:13px}
+#weekly-actions{display:grid;justify-items:start;gap:6px;margin-top:8px}
+#user-guide-trigger{padding:9px 15px;font-size:13px}
+#reset-experiment-status{color:#b4d7eb;font-size:11px;line-height:1.35}
 #start-experiment{margin-top:10px;padding:9px 15px;font-size:13px;border-color:#63c5ee}
 #assigned-orders[aria-modal="true"]{box-shadow:0 0 0 100vmax #020510b8}
 #user-guide-view ol{margin:12px 0;padding-left:20px}
@@ -135,19 +137,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .performance-metrics h4{margin:0 0 7px;color:#b4d7eb;font-size:12px}
 .performance-metrics .pr{margin:5px 0}
 #episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 32px)}
-#episode-tools[hidden]{display:none}
+#export-availability{max-width:260px;color:#b4d7eb;font-size:11px;line-height:1.35}
 .episode-export-buttons{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
-body:has(#episode-tools:not([hidden])) #planning-controls{bottom:120px}
+#planning-controls{bottom:120px}
 @media(max-width:940px){
   #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
   #eqs,#weekly-tools{top:84px}
 }
 @media(max-width:560px){
   #eqs{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
-  #planning-controls{bottom:92px;gap:8px}
+  #planning-controls{bottom:170px;gap:8px}
   #planner-inputs{gap:8px}
   #episode-tools{bottom:57px}
-  body:has(#episode-tools:not([hidden])) #planning-controls{bottom:160px}
 }
 </style>
 </head>
@@ -166,7 +167,11 @@ body:has(#episode-tools:not([hidden])) #planning-controls{bottom:120px}
     </ol>
     <p id="week-status" role="status"></p>
   </section>
-  <button type="button" class="orders-action" id="user-guide-trigger" aria-controls="assigned-orders" aria-expanded="false">User Guide</button>
+  <div id="weekly-actions">
+    <button type="button" class="orders-action" id="user-guide-trigger" aria-controls="assigned-orders" aria-expanded="false">User Guide</button>
+    <button type="button" class="orders-action" id="reset-experiment">Start a New Experiment</button>
+    <p id="reset-experiment-status" role="status"></p>
+  </div>
 </div>
 
 <div id="kpi" hidden>
@@ -353,10 +358,11 @@ body:has(#episode-tools:not([hidden])) #planning-controls{bottom:120px}
     <p id="orders-log-status" role="status"></p>
   </footer>
 </section>
-<div id="episode-tools" hidden>
+<div id="episode-tools">
   <button type="button" class="orders-action" id="episode-results-trigger" aria-controls="assigned-orders" aria-expanded="false" hidden>View Episode Results</button>
   <button type="button" class="orders-action" id="orders-export">Export Behavior Trajectories (JSON)</button>
   <button type="button" class="orders-action" id="order-results-export">Export Order Results (JSON)</button>
+  <p id="export-availability" role="status"></p>
 </div>
 
 <script>
@@ -2175,7 +2181,7 @@ function renderDay() {
     else step.removeAttribute('aria-current');
   });
   byId('week-progress-title').textContent = 'Episode ' + episode + ' / ' + episodeLimit + ' · Weekly Progress';
-  byId('episode-tools').hidden = completedEpisodeCount() === 0;
+  if (completedEpisodeCount()) byId('export-availability').textContent = '';
   byId('episode-results-trigger').hidden = !complete;
   if (complete) renderEpisodeResults();
   else byId('next-episode-main').hidden = true;
@@ -2382,6 +2388,22 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   showOfficeView(null);
 });
+byId('reset-experiment').addEventListener('click', () => {
+  const confirmed = window.confirm('Start a new experiment? This will permanently clear the current experiment’s progress, behavior data, and order results from this browser. Export any data you need before continuing.');
+  if (!confirmed) return;
+  try {
+    if (localStorage.getItem(saveKey) !== savedJournal) {
+      throw new Error('The experiment changed in another tab. Refresh before resetting.');
+    }
+    localStorage.removeItem(saveKey);
+  } catch (error) {
+    byId('reset-experiment-status').textContent = error.name === 'SecurityError' ?
+      'Browser storage could not be cleared. The experiment was not reset.' : error.message;
+    return;
+  }
+  window.location.reload();
+});
+
 function advanceEpisode() {
   if (state.phase !== 'complete' || episode >= episodeLimit) return;
   try {
@@ -2415,7 +2437,11 @@ setOnboarding(true);
 showOfficeView('guide', byId('user-guide-trigger'));
 
 function downloadStudyData(data, fileType) {
-  if (!data.episodes.length) return;
+  if (!data.episodes.length) {
+    const status = byId('export-availability');
+    status.textContent = 'Complete your first episode to unlock exports. Data is available after Friday’s ship-out decision.';
+    return;
+  }
   const json = JSON.stringify(data, null, 2);
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
