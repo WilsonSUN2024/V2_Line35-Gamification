@@ -120,6 +120,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .orders-table .orders-quantity{text-align:right;font-variant-numeric:tabular-nums}
 .orders-footer{margin-top:14px;flex-wrap:wrap}
 #orders-log-status{font-size:11px;color:#a1bdd7}
+#weekly-performance{margin:12px 0 16px}
+.performance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.performance-metrics section{border:1px solid #264059;border-radius:6px;padding:10px 12px}
+.performance-metrics h4{margin:0 0 7px;color:#b4d7eb;font-size:12px}
+.performance-metrics .pr{margin:5px 0}
 #episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 32px)}
 @media(max-width:940px){
   #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
@@ -216,13 +221,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
   <div id="schedule-view" hidden>
     <p class="orders-description">MON Plant · Line 35 · <time id="schedule-date"></time><br>
-      Plan manufacturing orders in run sequence. The 9-hour day is a planning reference in Phase 1.</p>
+      Plan manufacturing orders in run sequence. Each day has a maximum of 9 production hours.</p>
     <form id="schedule-form" class="schedule-form" novalidate>
       <label>Manufacturing Order<select id="schedule-order" required></select></label>
       <label>Planned Quantity (ft)<input id="schedule-quantity" type="number" min="1" step="1" required></label>
       <button type="submit" class="orders-action">Add / Update MO</button>
     </form>
-    <p class="inventory-total"><span id="schedule-time-caption"></span> · <output id="schedule-hours"></output></p>
+    <p class="inventory-total"><span id="schedule-time-caption"></span> · <output id="schedule-hours" aria-live="polite"></output></p>
     <div class="orders-table-scroll" role="region" aria-label="Production schedule" tabindex="0">
       <table class="orders-table">
         <thead><tr><th scope="col">Sequence</th><th scope="col">MO</th><th scope="col">Item</th><th scope="col">Planned (ft)</th><th scope="col">Output (ft)</th><th scope="col">Hours</th><th scope="col">Material note</th><th scope="col">Actions</th></tr></thead>
@@ -286,6 +291,28 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
   <div id="episode-results-view" hidden>
     <p class="orders-description" id="episode-summary" role="status"></p>
+    <section id="weekly-performance" aria-labelledby="weekly-performance-title">
+      <h3 class="ph" id="weekly-performance-title">Weekly Performance Summary</h3>
+      <div class="performance-metrics">
+        <section>
+          <h4>Ship-Out Timeliness</h4>
+          <dl>
+            <div class="pr"><dt>On-Time Shipment Rate</dt><dd class="pv" id="score-otsr"></dd></div>
+            <div class="pr"><dt>On-Time COs / Due COs</dt><dd class="pv" id="score-due-count"></dd></div>
+          </dl>
+        </section>
+        <section>
+          <h4>Shipped Order Profitability</h4>
+          <dl>
+            <div class="pr"><dt>Total Revenue</dt><dd class="pv" id="score-revenue"></dd></div>
+            <div class="pr"><dt>Total Order Cost</dt><dd class="pv" id="score-order-cost"></dd></div>
+            <div class="pr"><dt>Total Late Shipment Penalty</dt><dd class="pv" id="score-penalty"></dd></div>
+            <div class="pr"><dt>Total Shipped Order Profit</dt><dd class="pv" id="score-profit"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <p class="orders-description">The 1% daily late shipment penalty is a simulator assumption.</p>
+    </section>
     <div class="orders-table-scroll" role="region" aria-label="Episode customer order results" tabindex="0">
       <table class="orders-table">
         <thead><tr><th scope="col">CO</th><th scope="col">Item</th><th scope="col">Order qty (ft)</th><th scope="col">Ship-out due</th><th scope="col">Actual ship-out</th><th scope="col">Status</th></tr></thead>
@@ -1658,6 +1685,7 @@ function loop(ts) {
 // ---- PHASE 1 SCENARIO AND STATE TRANSITIONS ----
 const simulationDates = ['2022-07-11', '2022-07-12', '2022-07-13', '2022-07-14', '2022-07-15'];
 const normalProductionHours = 9;
+const hoursTolerance = 1e-9;
 const productionRates = {
   D3510S4: 3300, D3550GA10: 3400, D3575GA10: 3000, D3515GA: 7200,
   D3510GA: 7100, D3550AL10: 2500, D3510AL: 5400,
@@ -1715,13 +1743,20 @@ function availableCustomerOrders(state) {
   return state.co.filter(order => order.arrival <= simulationDates[state.day]);
 }
 
-function applyProduction(state, plan) {
+function plannedProductionHours(state, plan) {
+  return plan.reduce((total, entry) => {
+    const mo = state.mo.find(order => order.id === entry.id);
+    return total + entry.quantity / productionRates[mo?.item];
+  }, 0);
+}
+
+function applyProduction(state, plan, { replay = false } = {}) {
   if (state.phase !== 'production') throw new Error('Production is already closed for this day.');
   const next = structuredClone(state);
   const seen = new Set();
   next.production = plan.map(({ id, quantity }) => {
     const order = next.mo.find(mo => mo.id === id);
-    if (!order || seen.has(id) || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > order.remaining) {
+    if (!order || seen.has(id) || !Number.isSafeInteger(quantity) || quantity <= 0 || order.remaining <= 0) {
       throw new Error('Invalid planned quantity or duplicate manufacturing order: ' + id);
     }
     seen.add(id);
@@ -1732,17 +1767,24 @@ function applyProduction(state, plan) {
       !Object.hasOwn(next.raw, material) ? 'No stock received for ' + material :
       !rate || !use ? 'Production or material rate missing' : '';
     const actual = blocked ? 0 : Math.min(quantity, Math.floor(next.raw[material] / use));
+    if (!replay && actual < quantity) {
+      throw new Error(blocked || 'Insufficient raw material for ' + id + '.');
+    }
     if (actual > 0) {
       const before = next.raw[material];
       next.raw[material] -= actual * use;
       next.rawCoils[material] *= next.raw[material] / before;
       next.finished[order.item] = (next.finished[order.item] ?? 0) + actual;
-      order.remaining -= actual;
+      order.remaining = Math.max(0, order.remaining - actual);
       order.status = order.remaining === 0 ? 'Completed' : 'Started';
     }
     return { id, item: order.item, quantity, actual, hours: rate ? actual / rate : 0,
       note: blocked || (actual < quantity ? 'Limited by raw material' : '') };
   });
+  // Earlier versions accepted plans over nine hours. Preserve those confirmed records on reload.
+  if (!replay && plannedProductionHours(state, plan) > normalProductionHours + hoursTolerance) {
+    throw new Error('This plan exceeds the 9-hour daily production limit.');
+  }
   next.phase = 'shipping';
   return next;
 }
@@ -1830,7 +1872,7 @@ try {
       }
       if (entry.kind === 'next_episode') startNextEpisode();
       else if (entry.kind !== 'button_click') {
-        state = state.phase === 'production' ? applyProduction(state, entry.plan) : applyShipping(state, entry.ids);
+        state = state.phase === 'production' ? applyProduction(state, entry.plan, { replay: true }) : applyShipping(state, entry.ids);
       }
       journal.push(entry);
     }
@@ -1870,8 +1912,52 @@ function recordDecision(next, decision) {
   return notice;
 }
 
+// Market price and unit cost in USD per foot.
+const productEconomics = {
+  D3510S4: { price: 10.35, cost: 2.0142 },
+  D3550GA10: { price: 3.89, cost: 0.6458 },
+  D3575GA10: { price: 3.89, cost: 0.6056 },
+  D3550AL10: { price: 6.89, cost: 1.14 },
+  D3515GA: { price: 3.64, cost: 0.5914 },
+  D3510GA: { price: 3.66, cost: 0.6017 },
+};
+const usdFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const percentageFormat = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
+
+function calculateWeeklyPerformance(results, firstDate, friday) {
+  let due = 0, onTime = 0, revenue = 0, cost = 0, penalty = 0;
+  const seen = new Set();
+  for (const order of results) {
+    if (seen.has(order.orderId)) continue;
+    seen.add(order.orderId);
+    const shipped = order.actualShipOutDate && order.actualShipOutDate >= firstDate &&
+      order.actualShipOutDate <= friday;
+    if (order.dueDate <= friday) {
+      due++;
+      if (shipped && order.actualShipOutDate <= order.dueDate) onTime++;
+    }
+    if (!shipped) continue;
+    const { price, cost: unitCost } = productEconomics[order.item];
+    // Accumulate in ten-thousandths of a dollar to retain the quoted price precision.
+    const orderRevenue = Math.round(price * 10000) * order.quantityFt;
+    const daysLate = Math.max(0, (Date.parse(order.actualShipOutDate) - Date.parse(order.dueDate)) / 86400000);
+    revenue += orderRevenue;
+    cost += Math.round(unitCost * 10000) * order.quantityFt;
+    penalty += orderRevenue / 100 * daysLate;
+  }
+  return { due, onTime, otsr: due ? onTime / due : null, revenue: revenue / 10000,
+    cost: cost / 10000, penalty: penalty / 10000, profit: (revenue - cost - penalty) / 10000 };
+}
+
 function renderEpisodeResults() {
   const results = customerOrderResults(state);
+  const metrics = calculateWeeklyPerformance(results, simulationDates[0], simulationDates.at(-1));
+  byId('score-otsr').textContent = metrics.otsr === null ? 'N/A' : percentageFormat.format(metrics.otsr);
+  byId('score-due-count').textContent = metrics.onTime + ' / ' + metrics.due;
+  byId('score-revenue').textContent = usdFormat.format(metrics.revenue);
+  byId('score-order-cost').textContent = usdFormat.format(metrics.cost);
+  byId('score-penalty').textContent = usdFormat.format(metrics.penalty);
+  byId('score-profit').textContent = usdFormat.format(metrics.profit);
   const rows = byId('episode-results-rows');
   rows.replaceChildren();
   for (const result of results) {
@@ -1969,8 +2055,26 @@ function renderTables() {
 
 function updateQuantityLimit() {
   const order = state.mo.find(mo => mo.id === scheduleOrder.value);
-  scheduleQuantity.max = order?.remaining ?? 0;
+  updateCapacityLimit();
   scheduleQuantity.value = draft.find(entry => entry.id === order?.id)?.quantity ?? '';
+}
+
+function updateCapacityLimit() {
+  const order = state.mo.find(mo => mo.id === scheduleOrder.value);
+  const rate = productionRates[order?.item];
+  const otherEntries = draft.filter(entry => entry.id !== order?.id);
+  const otherHours = plannedProductionHours(state, otherEntries);
+  const material = materialByProduct.get(order?.item);
+  const use = materialUsePerFoot[material];
+  const reserved = otherEntries.reduce((total, entry) => {
+    const other = state.mo.find(mo => mo.id === entry.id);
+    return materialByProduct.get(other?.item) === material ? total + entry.quantity * use : total;
+  }, 0);
+  const materialLimit = use ? Math.max(0, Math.floor(((state.raw[material] ?? 0) - reserved) / use)) : 0;
+  const availableHours = Math.max(0, normalProductionHours - otherHours);
+  const timeLimit = rate ? Math.floor((availableHours + hoursTolerance) * rate) : 0;
+  scheduleQuantity.max = Math.min(materialLimit, timeLimit);
+  return { material, materialLimit, availableHours, timeLimit };
 }
 
 function renderPlan() {
@@ -2003,8 +2107,11 @@ function renderPlan() {
   }
   const hours = plan.reduce((sum, entry) => sum +
     (planning ? entry.quantity / productionRates[entry.item] : entry.hours), 0);
-  byId('schedule-time-caption').textContent = planning ? 'Planned hours / actual output preview' : 'Actual hours / output';
-  byId('schedule-hours').textContent = hoursFormat.format(hours) + ' h · Normal day ' + normalProductionHours + ' h';
+  byId('schedule-time-caption').textContent = planning ? 'Planned production time' : 'Actual production time';
+  const remaining = Math.max(0, normalProductionHours - hours);
+  byId('schedule-hours').textContent = hoursFormat.format(hours) + ' / ' + normalProductionHours +
+    ' h' + (planning ? ' · Remaining today: ' + hoursFormat.format(remaining) + ' h' : '');
+  updateCapacityLimit();
   scheduleComplete.textContent = draft.length ? 'Confirm Production' : 'Confirm No Production';
 }
 
@@ -2087,14 +2194,32 @@ scheduleForm.addEventListener('submit', event => {
   const mo = state.mo.find(order => order.id === scheduleOrder.value);
   const quantity = scheduleQuantity.valueAsNumber;
   if (state.phase !== 'production') return;
-  if (!mo) {
-    scheduleNotice.textContent = 'Select a manufacturing order.';
+  if (!mo || mo.remaining === 0) {
+    scheduleNotice.textContent = 'Select an open manufacturing order.';
     scheduleOrder.focus();
     return;
   }
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > mo.remaining) {
-    scheduleNotice.textContent = 'Enter a whole number from 1 to ' +
-      numberFormat.format(mo.remaining) + ' ft for ' + mo.id + '.';
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    scheduleNotice.textContent = 'Enter a positive whole number of feet.';
+    scheduleQuantity.focus();
+    return;
+  }
+  const { material, materialLimit, availableHours, timeLimit } = updateCapacityLimit();
+  const reasons = [];
+  if (quantity > materialLimit) {
+    const receipt = rawMaterialArrivals.find(entry =>
+      entry.material === material && entry.date > simulationDates[state.day]);
+    const nextArrival = receipt ? ' Next scheduled receipt: ' + dateFormat.format(new Date(receipt.date)) + '.' : '';
+    reasons.push('Insufficient raw material (' + material + '). Available for this order: ' +
+      numberFormat.format(materialLimit) + ' ft.' + nextArrival);
+  }
+  if (quantity > timeLimit) {
+    const requiredHours = quantity / productionRates[mo.item];
+    reasons.push('Insufficient production time. This order requires ' + hoursFormat.format(requiredHours) +
+      ' h; ' + hoursFormat.format(availableHours) + ' h available, excluding this order.');
+  }
+  if (reasons.length) {
+    scheduleNotice.textContent = reasons.join(' ');
     scheduleQuantity.focus();
     return;
   }
