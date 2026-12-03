@@ -36,7 +36,13 @@ canvas{display:block}
 .y{background:#eab308;box-shadow:0 0 8px #eab30888}
 .r{background:#ef4444;box-shadow:0 0 8px #ef444488}
 
-#week-progress{top:14px;left:16px;width:224px;z-index:1}
+#weekly-tools{position:absolute;top:14px;left:16px;width:224px;z-index:1}
+#week-progress{position:relative}
+#user-guide-trigger{margin-top:8px;padding:9px 15px;font-size:13px}
+#start-experiment{margin-top:10px;padding:9px 15px;font-size:13px;border-color:#63c5ee}
+#assigned-orders[aria-modal="true"]{box-shadow:0 0 0 100vmax #020510b8}
+#user-guide-view ol{margin:12px 0;padding-left:20px}
+#user-guide-view li{margin:8px 0}
 #week-days{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;list-style:none}
 #week-days li{border-top:4px solid #264059;padding-top:6px;text-align:center;color:#a1bdd7;font-size:10px}
 #week-days li[data-complete]{border-color:#55d7a2;color:#90e5bd}
@@ -106,8 +112,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .office-orders-trigger{font-size:10px;white-space:nowrap;box-shadow:0 0 12px #0c5d8355}
 .office-monitor-trigger{width:25px;height:25px;cursor:pointer;background:transparent;border:1px solid transparent;border-radius:4px}
 .office-monitor-trigger:hover{border-color:#75e3ff;background:#75e3ff24}
-#assigned-orders{z-index:2;top:192px;right:16px;width:min(920px,calc(100% - 32px));
-  max-height:calc(100vh - 208px);overflow:auto;background:#071426f5;padding:16px}
+#assigned-orders{
+  position:fixed;z-index:2;top:46%;left:50%;transform:translate(-50%,-50%);
+  width:min(920px,calc(100% - 32px));max-height:calc(92dvh - 32px);
+  overflow:auto;overscroll-behavior:contain;background:#071426f5;padding:16px
+}
 .orders-header,.orders-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .orders-header h2{font:700 13px Consolas,monospace;letter-spacing:1.2px;color:#8ce4ff}
 .orders-description{font-size:12px;line-height:1.45;margin:12px 0;color:#b0c7de}
@@ -128,7 +137,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 #episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 32px)}
 @media(max-width:940px){
   #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
-  #eqs,#week-progress{top:84px}
+  #eqs,#weekly-tools{top:84px}
 }
 @media(max-width:360px){
   #planning-controls{margin-bottom:30px}
@@ -138,9 +147,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   #planning-controls{bottom:92px;gap:8px}
   #planner-inputs{gap:8px}
   #episode-tools{bottom:57px}
-  #assigned-orders{top:64px;max-height:calc(100vh - 80px)}
 }
-@media(max-height:520px){#assigned-orders{top:55px;max-height:calc(100vh - 70px)}}
 </style>
 </head>
 <body>
@@ -150,13 +157,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <time id="today-date"></time>
 </div>
 
-<section class="panel" id="week-progress" aria-labelledby="week-progress-title">
-  <h2 class="ph" id="week-progress-title">Weekly Progress</h2>
-  <ol id="week-days" aria-label="Scheduling days">
-    <li>Mon</li><li>Tue</li><li>Wed</li><li>Thu</li><li>Fri</li>
-  </ol>
-  <p id="week-status" role="status"></p>
-</section>
+<div id="weekly-tools">
+  <section class="panel" id="week-progress" aria-labelledby="week-progress-title">
+    <h2 class="ph" id="week-progress-title">Weekly Progress</h2>
+    <ol id="week-days" aria-label="Scheduling days">
+      <li>Mon</li><li>Tue</li><li>Wed</li><li>Thu</li><li>Fri</li>
+    </ol>
+    <p id="week-status" role="status"></p>
+  </section>
+  <button type="button" class="orders-action" id="user-guide-trigger" aria-controls="assigned-orders" aria-expanded="false">User Guide</button>
+</div>
 
 <div id="kpi" hidden>
   <div class="ph">Production KPIs</div>
@@ -324,6 +334,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
       <button type="button" class="orders-action" id="episode-export">Export Behavior Data (JSON)</button>
     </div>
     <p class="orders-description" id="episode-notice" role="status"></p>
+  </div>
+  <div id="user-guide-view" class="orders-description" hidden>
+    <ol>
+      <li>You are the production manager for DMI Line 35. Plan what to make and which customer orders to ship.</li>
+      <li>Complete five episodes. Each runs from Monday through Friday.</li>
+      <li>Review customer orders, manufacturing orders, raw materials, finished goods, and machine status as needed. Confirm today’s production schedule before deciding what to ship.</li>
+      <li>You may produce more than a manufacturing order requires if enough raw material and time remain within the 9-hour production day.</li>
+    </ol>
+    <p class="pv"><strong>Line 35 is yours, Manager. Let’s get to work!</strong></p>
+    <button type="button" class="orders-action" id="start-experiment" hidden>Start Experiment</button>
   </div>
   <footer class="orders-footer">
     <p id="orders-log-status" role="status"></p>
@@ -2262,6 +2282,7 @@ shipForm.addEventListener('submit', event => {
 });
 
 const officeViews = [
+  ['guide', 'USER GUIDE', 'user-guide-view', 'user-guide-trigger'],
   ['results', 'EPISODE RESULTS', 'episode-results-view', 'episode-results-trigger'],
   ['orders', 'ASSIGNED CUSTOMER ORDERS', 'orders-view', 'office-orders-trigger'],
   ['schedule', 'PRODUCTION SCHEDULE', 'schedule-view', 'office-schedule-trigger'],
@@ -2302,6 +2323,19 @@ function recordButtonClick(button) {
   }
 }
 
+const startExperiment = byId('start-experiment');
+const onboardingControls = ['weekly-tools', 'planning-controls', 'episode-tools', 'spd', 'office-monitor-trigger'];
+let onboarding = false;
+
+function setOnboarding(open) {
+  onboarding = open;
+  ordersClose.hidden = open;
+  startExperiment.hidden = !open;
+  for (const id of onboardingControls) byId(id).inert = open;
+  if (open) ordersPanel.setAttribute('aria-modal', 'true');
+  else ordersPanel.removeAttribute('aria-modal');
+}
+
 function showOfficeView(view, opener) {
   if (view === activeOfficeView) return;
   activeOfficeView = view;
@@ -2319,14 +2353,15 @@ function showOfficeView(view, opener) {
   if (view) {
     lastOfficeTrigger = opener;
     if (view === 'machines') refreshMachineAvailability();
-    ordersClose.focus();
+    if (onboarding) startExperiment.focus();
+    else ordersClose.focus();
   } else lastOfficeTrigger.focus();
 }
 
 for (const [view, , , triggerId] of officeViews) {
   const trigger = byId(triggerId);
   trigger.addEventListener('click', () => {
-    if (view !== 'results') recordButtonClick(trigger);
+    if (view !== 'results' && view !== 'guide') recordButtonClick(trigger);
     showOfficeView(view, trigger);
   });
 }
@@ -2334,9 +2369,25 @@ monitorTrigger.addEventListener('click', () => {
   recordButtonClick(monitorTrigger);
   showOfficeView('orders', monitorTrigger);
 });
-ordersClose.addEventListener('click', () => showOfficeView(null));
+ordersClose.addEventListener('click', () => {
+  if (!onboarding) showOfficeView(null);
+});
+startExperiment.addEventListener('click', () => {
+  if (!onboarding) return;
+  setOnboarding(false);
+  if (state.phase === 'complete') showOfficeView('results', byId('episode-results-trigger'));
+  else {
+    showOfficeView(null);
+    byId('office-schedule-trigger').focus();
+  }
+});
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !activeOfficeView) return;
+  if (onboarding && event.key === 'Tab') {
+    event.preventDefault();
+    startExperiment.focus();
+    return;
+  }
+  if (event.key !== 'Escape' || !activeOfficeView || onboarding) return;
   event.preventDefault();
   showOfficeView(null);
 });
@@ -2368,7 +2419,9 @@ function positionOfficeMonitorTrigger() {
 }
 
 renderDay();
-if (state.phase === 'complete') showOfficeView('results', byId('episode-results-trigger'));
+if (journal.length) startExperiment.textContent = 'Continue Experiment';
+setOnboarding(true);
+showOfficeView('guide', byId('user-guide-trigger'));
 
 function downloadStudyData() {
   const json = JSON.stringify(studyExport(), null, 2);
