@@ -1420,32 +1420,6 @@ function drawForklift(lift, carrying, outbound) {
   drawWorker(x - 0.15, y - 0.18, outbound ? '#ef9b27' : '#2f9ed9', 0, 0.26);
 }
 
-// ---- DATA OVERLAY CHIPS ----
-function drawDataChips() {
-  ctx.save();
-  ctx.font = '9px Consolas,monospace';
-  ctx.textAlign = 'center';
-  const chips = [
-    {wx: RF_X+4.0,              wy: LINE_Y-1.7, wz:0, text:`SPD: ${(1.2*SPD).toFixed(1)} m/s`, col:'#4ad8ff'},
-    {wx: FS_X+0.5,              wy: LINE_Y-1.7, wz:0, text:`CUT: ${piecesCut}`,                 col:'#4ad8ff'},
-    {wx: BS_X+1.4,              wy: LINE_Y-1.7, wz:0, text:`${pcsAtStation}/${PIECES_PER_BUNDLE} pcs · PKD: ${bundlesPacked}`, col:'#5adc8a'},
-  ];
-  chips.forEach(chip => {
-    const p = iso(chip.wx, chip.wy, chip.wz);
-    const tw = ctx.measureText(chip.text).width + 12;
-    ctx.fillStyle = 'rgba(4,10,26,0.8)';
-    ctx.beginPath();
-    ctx.rect(p.x-tw/2, p.y-11, tw, 16);
-    ctx.fill();
-    ctx.strokeStyle = chip.col + '55';
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
-    ctx.fillStyle = chip.col;
-    ctx.fillText(chip.text, p.x, p.y);
-  });
-  ctx.restore();
-}
-
 // ============================================================
 //  UPDATE
 // ============================================================
@@ -1686,7 +1660,6 @@ function render() {
   drawPayoff();
   drawCarrierWorker();
   drawForklift(inbound, inbound.cargo !== null, false);
-  drawDataChips();
 }
 
 // ============================================================
