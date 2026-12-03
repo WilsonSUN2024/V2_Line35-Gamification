@@ -134,19 +134,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .performance-metrics section{border:1px solid #264059;border-radius:6px;padding:10px 12px}
 .performance-metrics h4{margin:0 0 7px;color:#b4d7eb;font-size:12px}
 .performance-metrics .pr{margin:5px 0}
-#episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 32px)}
+#episode-tools{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 32px)}
+#episode-tools[hidden]{display:none}
+.episode-export-buttons{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+body:has(#episode-tools:not([hidden])) #planning-controls{bottom:120px}
 @media(max-width:940px){
   #title{width:calc(100% - 32px);padding:8px;white-space:normal;letter-spacing:1px}
   #eqs,#weekly-tools{top:84px}
-}
-@media(max-width:360px){
-  #planning-controls{margin-bottom:30px}
 }
 @media(max-width:560px){
   #eqs{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
   #planning-controls{bottom:92px;gap:8px}
   #planner-inputs{gap:8px}
   #episode-tools{bottom:57px}
+  body:has(#episode-tools:not([hidden])) #planning-controls{bottom:160px}
 }
 </style>
 </head>
@@ -331,7 +332,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
     </div>
     <div class="orders-footer">
       <button type="button" class="orders-action" id="next-episode">Next Episode</button>
-      <button type="button" class="orders-action" id="episode-export">Export Behavior Data (JSON)</button>
+      <div class="episode-export-buttons">
+        <button type="button" class="orders-action" id="episode-export">Export Behavior Trajectories (JSON)</button>
+        <button type="button" class="orders-action" id="episode-orders-export">Export Order Results (JSON)</button>
+      </div>
     </div>
     <p class="orders-description" id="episode-notice" role="status"></p>
   </div>
@@ -349,9 +353,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
     <p id="orders-log-status" role="status"></p>
   </footer>
 </section>
-<div id="episode-tools">
+<div id="episode-tools" hidden>
   <button type="button" class="orders-action" id="episode-results-trigger" aria-controls="assigned-orders" aria-expanded="false" hidden>View Episode Results</button>
-  <button type="button" class="orders-action" id="orders-export">Export Behavior Data (JSON)</button>
+  <button type="button" class="orders-action" id="orders-export">Export Behavior Trajectories (JSON)</button>
+  <button type="button" class="orders-action" id="order-results-export">Export Order Results (JSON)</button>
 </div>
 
 <script>
@@ -1815,7 +1820,6 @@ let participantId = crypto.randomUUID();
 const byId = id => document.getElementById(id);
 const ordersPanel = byId('assigned-orders');
 const ordersClose = byId('orders-close');
-const ordersExport = byId('orders-export');
 const scheduleForm = byId('schedule-form');
 const scheduleOrder = byId('schedule-order');
 const scheduleQuantity = byId('schedule-quantity');
@@ -1968,30 +1972,43 @@ function renderEpisodeResults() {
   }
 }
 
-function studyExport() {
-  const episodes = Array.from({ length: episode }, (_, index) => ({
+function completedEpisodeCount() {
+  return episodeHistory.length + Number(state.phase === 'complete');
+}
+
+function behaviorExport() {
+  const completedCount = completedEpisodeCount();
+  const episodes = Array.from({ length: completedCount }, (_, index) => ({
     episode: index + 1,
-    decisions: [],
-    customerOrderResults: episodeHistory[index] ??
-      (index + 1 === episode && state.phase === 'complete' ? customerOrderResults(state) : null),
+    days: [],
   }));
   let clicks = [];
   for (const entry of journal) {
+    if ((entry.episode ?? 1) > completedCount) break;
     if (entry.kind === 'button_click') {
       clicks.push({ sequence: clicks.length + 1, button: entry.button, timestamp: entry.timestamp });
     } else if (entry.kind === 'next_episode') {
       clicks = [];
     } else {
-      episodes[(entry.episode ?? 1) - 1].decisions.push({
-        date: simulationDates[entry.day],
-        type: entry.phase === 'production' ? 'production' : 'ship_out',
-        confirmedAt: entry.timestamp ?? null,
-        buttonClicksBeforeConfirmation: clicks,
-      });
+      const days = episodes[(entry.episode ?? 1) - 1].days;
+      const date = simulationDates[entry.day];
+      let day = days.at(-1);
+      if (day?.date !== date) {
+        day = { day: entry.day + 1, date, production: null, shipOut: null };
+        days.push(day);
+      }
+      const key = entry.phase === 'production' ? 'production' : 'shipOut';
+      day[key] = { confirmedAt: entry.timestamp ?? null, buttonClicksBeforeConfirmation: clicks };
       clicks = [];
     }
   }
-  return { schemaVersion: 2, participantId, scenarioId, episodes };
+  return { schemaVersion: 1, exportType: 'behaviorTrajectories', participantId, scenarioId, episodes };
+}
+
+function orderResultsExport() {
+  const completed = state.phase === 'complete' ? [...episodeHistory, customerOrderResults(state)] : episodeHistory;
+  const episodes = completed.map((results, index) => ({ episode: index + 1, customerOrderResults: results }));
+  return { schemaVersion: 1, exportType: 'orderResults', participantId, scenarioId, episodes };
 }
 
 function tableRow(body, values) {
@@ -2158,6 +2175,7 @@ function renderDay() {
     else step.removeAttribute('aria-current');
   });
   byId('week-progress-title').textContent = 'Episode ' + episode + ' / ' + episodeLimit + ' · Weekly Progress';
+  byId('episode-tools').hidden = completedEpisodeCount() === 0;
   byId('episode-results-trigger').hidden = !complete;
   if (complete) renderEpisodeResults();
   else byId('next-episode-main').hidden = true;
@@ -2396,19 +2414,24 @@ if (journal.length) startExperiment.textContent = 'Continue Experiment';
 setOnboarding(true);
 showOfficeView('guide', byId('user-guide-trigger'));
 
-function downloadStudyData() {
-  const json = JSON.stringify(studyExport(), null, 2);
+function downloadStudyData(data, fileType) {
+  if (!data.episodes.length) return;
+  const json = JSON.stringify(data, null, 2);
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'line35-study-' + participantId + '.json';
+  link.download = 'line35-' + fileType + '-' + participantId + '.json';
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-ordersExport.addEventListener('click', downloadStudyData);
-byId('episode-export').addEventListener('click', downloadStudyData);
+for (const id of ['orders-export', 'episode-export']) {
+  byId(id).addEventListener('click', () => downloadStudyData(behaviorExport(), 'behavior'));
+}
+for (const id of ['order-results-export', 'episode-orders-export']) {
+  byId(id).addEventListener('click', () => downloadStudyData(orderResultsExport(), 'order-results'));
+}
 
 positionOfficeMonitorTrigger();
 addEventListener('resize', positionOfficeMonitorTrigger);
